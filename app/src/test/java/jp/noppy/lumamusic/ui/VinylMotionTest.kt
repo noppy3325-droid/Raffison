@@ -7,16 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VinylMotionTest {
-    @Test fun aRevolutionTakesOnePointEightSeconds() {
-        assertEquals(0f, advanceVinylRotation(0f, 1_800_000_000L), .001f)
-        assertEquals(90f, advanceVinylRotation(0f, 450_000_000L), .001f)
+    @Test fun aRevolutionTakesThreePointSixSeconds() {
+        assertEquals(0f, advanceVinylRotation(0f, 3_600_000_000L), .001f)
+        assertEquals(90f, advanceVinylRotation(0f, 900_000_000L), .001f)
     }
 
     @Test fun stoppedTimeLeavesTheAngleIntact() {
-        val beforePause = advanceVinylRotation(340f, 50_000_000L)
+        val beforePause = advanceVinylRotation(340f, 100_000_000L)
         assertEquals(350f, beforePause, .001f)
         assertEquals(350f, advanceVinylRotation(beforePause, 0L), .001f)
-        assertEquals(10f, advanceVinylRotation(beforePause, 100_000_000L), .001f)
+        assertEquals(10f, advanceVinylRotation(beforePause, 200_000_000L), .001f)
     }
 
     @Test fun artworkLoadAndSameIdRepeatKeepTheDiscInPlace() {

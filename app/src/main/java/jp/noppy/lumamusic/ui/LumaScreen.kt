@@ -97,7 +97,7 @@ import kotlin.math.roundToInt
     LaunchedEffect(vm) {
         vm.updateRequested.collect { requested ->
             if (requested) {
-                standby.exit()
+                standby.cancelPending()
                 showUpdate = true
                 vm.updateRequested.value = false
             }
@@ -169,20 +169,20 @@ import kotlin.math.roundToInt
             else pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = .94f, stiffness = Spring.StiffnessMedium))
         }
     }
-    val openSound = { standby.exit(); showSound = true }
+    val openSound = { standby.cancelPending(); showSound = true }
     val openPlayer = {
         focus.clearFocus()
         keyboard?.hide()
         sheet.open()
     }
     val openSettings = { showSettings = true }
-    LumaTheme(prefs.theme) {
+    LumaTheme(prefs.theme, prefs.accentColor) {
         val scheme = MaterialTheme.colorScheme
         val dark = scheme.background == LumaColors.Dark
         val activity = LocalActivity.current
         val view = LocalView.current
         val displaysPlayer = playerVisible && studio == null && !showSound && !showSettings && !showUpdate && !standby.active
-        val displaysStandby = standby.active && studio == null
+        val displaysStandby = standby.active && studio == null && !showSound && !showUpdate
         val lightStatusIcons = if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || displaysStandby
         val lightNavigationIcons = dark || (displaysPlayer && playerCoversBars) || displaysStandby
         SideEffect {
@@ -200,7 +200,7 @@ import kotlin.math.roundToInt
                     when {
                         showUpdate -> showUpdate = false
                         showSound -> showSound = false
-                        standby.armed -> standby.exit()
+                        standby.armed -> standby.cancelPending()
                         showSettings -> showSettings = false
                         playerVisible -> sheet.close()
                         else -> selectTab(0)

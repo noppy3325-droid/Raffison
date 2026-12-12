@@ -2,6 +2,13 @@
 <resources>
     <string name="crafted_general_settings">一般</string>
     <string name="crafted_color_scheme">外観</string>
+    <string name="settings_accent_color">アクセントカラー</string>
+    <string name="settings_accent_slate_blue">スレートブルー</string>
+    <string name="settings_accent_eucalyptus">ユーカリ</string>
+    <string name="settings_accent_bordeaux">ボルドー</string>
+    <string name="settings_accent_smoky_plum">スモーキープラム</string>
+    <string name="settings_accent_antique_brass">アンティークブラス</string>
+    <string name="settings_accent_rosewood">ローズウッド</string>
     <string name="crafted_app_information">アプリ情報</string>
     <string name="crafted_update_available">新着</string>
     <string name="crafted_update_up_to_date">最新</string>

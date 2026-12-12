@@ -4,13 +4,12 @@ Raffisonはビルド設定に固定した公開リポジトリの安定版を確
 
 ## 配布するファイル
 
-移行版の2.1.3には、2.1.2からアプリ内で更新できるように次の3ファイルを載せます。2.1.1以前からは、Raffison名のAPKを手動で上書きします。
+2.1.4以降の安定版は、次の2ファイルを公開します。
 
-- `Aurio-<versionName>.apk`。アプリ内更新が読むリリース用APKです。Raffisonへの改名後も既存のアップデーターがこのファイル名を要求します。アプリIDは `jp.noppy.lumamusic` で、公開版と同じ署名を使います。
-- `Raffison-v<versionName>.apk`。手動配布向けの名前です。署名と検証を終えた互換用APKを、内容を変えずにコピーします。アプリ内更新用の `update.json` は互換用APKの名前を指します。
-- `update.json`。APKの `versionName`、`versionCode`、`minSdk`、`abis`、`assetName`、`size`、`sha256` が入ります。
+- `Raffison-v<versionName>.apk`。アプリ内更新と手動インストールに使うリリース用APKです。アプリIDは `jp.noppy.lumamusic` で、公開済みの版と同じ署名を使います。
+- `update.json`。署名済みAPKから生成します。APKの `versionName`、`versionCode`、`minSdk`、`abis`、`assetName`、`size`、`sha256` が入ります。
 
-2.1.3以降の更新機能は、`update.json` の `assetName` が `Raffison-v<versionName>.apk` の場合も受け入れます。Raffison名のAPKだけで公開する場合は、そのAPKから `update.json` を生成します。2.1.2から2.1.3を経由せずにRaffison名だけの版へ更新する場合は、手動で上書きします。
+2.1.3以降はアプリ内で最新版に更新できます。2.1.2以前から最新版に更新する場合は、Raffison名のAPKを手動で上書きします。移行版の2.1.3には、2.1.2の更新機能が参照する旧名のAPKも添付しています。
 
 タグは `v<versionName>` とし、`versionCode` は過去の配布版より大きくします。APKのサイズとSHA-256は署名後のファイルから求めます。ネイティブライブラリを含むAPKでは実際のABIを列挙します。含まない場合は `abis: ["universal"]` を使います。
 
@@ -19,13 +18,11 @@ Raffisonはビルド設定に固定した公開リポジトリの安定版を確
 従来の鍵で署名したAPKを用意します。PowerShell 7とJDK、Android SDKのBuild Tools 36.0.0を使い、次の順に実行します。
 
 ```powershell
-./scripts/Test-ReleaseApk.ps1 -ApkPath release/Aurio-1.5.0.apk -Tag v1.5.0 -ManifestPath release/update.json -Generate
-./scripts/Test-ReleaseApk.ps1 -ApkPath release/Aurio-1.5.0.apk -Tag v1.5.0 -ManifestPath release/update.json
+./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v2.1.4.apk -Tag v2.1.4 -ManifestPath release/update.json -PreviousVersionCode 51 -Generate
+./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v2.1.4.apk -Tag v2.1.4 -ManifestPath release/update.json -PreviousVersionCode 51
 ```
 
-Raffison名のAPKを使う場合は、上記のAPKパスを `release/Raffison-v1.5.0.apk` に置き換えます。
-
-GitHub Actionsでは、同一リポジトリの成功した実行で作った2ファイル入りのアーティファクトを、手動の `Release preflight` で検証できます。実行IDとアーティファクト名、APKの名前形式を指定します。このワークフローは読み取り権限で実行します。
+GitHub Actionsでは、同一リポジトリの成功した実行で作った2ファイル入りのアーティファクトを、手動の `Release preflight` で検証できます。実行IDとアーティファクト名を入力し、`apk_name_style` に `raffison` を指定します。このワークフローは読み取り権限で実行します。
 
 ## アプリ内での更新
 

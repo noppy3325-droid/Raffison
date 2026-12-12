@@ -28,7 +28,7 @@ class AurioActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
-        standby = StandbyController(this)
+        standby = StandbyController(this, savedInstanceState?.getBundle("standby"))
         if (intent.action == OpenAurioUpdate) model.updateRequested.value = true
         val app = application as LumaApp
         showingLaunch = app.launchMotion.enter(intent.getBooleanExtra(FromMusicLauncher, false), savedInstanceState != null)
@@ -56,6 +56,10 @@ class AurioActivity : ComponentActivity() {
         showingLaunch = false
         if (::standby.isInitialized) standby.foreground(false)
         super.onPause()
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        standby.saveState()?.let { outState.putBundle("standby", it) }
     }
     override fun onDestroy() { if (::standby.isInitialized) standby.close(); super.onDestroy() }
 }

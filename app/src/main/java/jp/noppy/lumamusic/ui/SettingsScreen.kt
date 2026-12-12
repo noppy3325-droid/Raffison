@@ -5,12 +5,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,12 +27,23 @@ import jp.noppy.lumamusic.BuildConfig
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.OutputMode
 import jp.noppy.lumamusic.core.dsp.SoundMode
+import jp.noppy.lumamusic.data.AccentColor
 import jp.noppy.lumamusic.data.MusicFolder
 import jp.noppy.lumamusic.data.Preferences
 import jp.noppy.lumamusic.ui.audio.displayName
 import jp.noppy.lumamusic.update.CheckPhase
 
-private enum class SettingsPicker { Language, Appearance, Glass, PlaybackMethod }
+private enum class SettingsPicker { Language, Appearance, Accent, Glass, PlaybackMethod }
+
+private val AccentColor.label: Int
+    get() = when (this) {
+        AccentColor.SLATE_BLUE -> R.string.settings_accent_slate_blue
+        AccentColor.EUCALYPTUS -> R.string.settings_accent_eucalyptus
+        AccentColor.BORDEAUX -> R.string.settings_accent_bordeaux
+        AccentColor.SMOKY_PLUM -> R.string.settings_accent_smoky_plum
+        AccentColor.ANTIQUE_BRASS -> R.string.settings_accent_antique_brass
+        AccentColor.ROSEWOOD -> R.string.settings_accent_rosewood
+    }
 
 private val appearanceOptions = listOf(
     "system" to R.string.settings_theme_auto,
@@ -135,6 +149,11 @@ fun SettingsScreen(
             )
             CraftedDivider()
             CraftedRow(
+                stringResource(R.string.settings_accent_color), value = stringResource(prefs.accentColor.label),
+                icon = Icons.Rounded.Palette, onClick = { picker = SettingsPicker.Accent },
+            )
+            CraftedDivider()
+            CraftedRow(
                 stringResource(R.string.settings_glass_quality), value = stringResource(selectedGlass.label),
                 icon = Icons.Rounded.Layers, onClick = { picker = SettingsPicker.Glass },
                 titleWithBreaks = stringResource(R.string.crafted_settings_glass_quality_wrap),
@@ -205,6 +224,21 @@ fun SettingsScreen(
                     dismiss()
                     vm.action { vm.settings.text("theme", key) }
                 })
+            }
+        }
+        SettingsPicker.Accent -> ChoiceSheet(stringResource(R.string.settings_accent_color), dismiss) {
+            val dark = MaterialTheme.colorScheme.background == LumaColors.Dark
+            AccentColor.entries.forEachIndexed { index, accent ->
+                if (index > 0) CraftedDivider()
+                CraftedCheckRow(
+                    stringResource(accent.label),
+                    selected = prefs.accentColor == accent,
+                    leading = { Box(Modifier.size(24.dp).background(accent.swatch(dark), CircleShape)) },
+                    onClick = {
+                        dismiss()
+                        vm.action { vm.settings.accentColor(accent) }
+                    },
+                )
             }
         }
         SettingsPicker.Glass -> CraftedSheet(stringResource(R.string.settings_glass_quality), dismiss) {

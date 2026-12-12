@@ -1,6 +1,6 @@
 package jp.noppy.lumamusic.ui
 
-private const val NanosPerRevolution = 1_800_000_000.0  // 33 1/3 rpm
+private const val NanosPerRevolution = 3_600_000_000.0
 
 internal fun advanceVinylRotation(angle: Float, elapsedNanos: Long): Float =
     ((angle + 360.0 * elapsedNanos / NanosPerRevolution) % 360.0).toFloat()

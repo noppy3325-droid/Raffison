@@ -2,6 +2,13 @@
 <resources>
     <string name="crafted_general_settings">General</string>
     <string name="crafted_color_scheme">Appearance</string>
+    <string name="settings_accent_color">Accent color</string>
+    <string name="settings_accent_slate_blue">Slate Blue</string>
+    <string name="settings_accent_eucalyptus">Eucalyptus</string>
+    <string name="settings_accent_bordeaux">Bordeaux</string>
+    <string name="settings_accent_smoky_plum">Smoky Plum</string>
+    <string name="settings_accent_antique_brass">Antique Brass</string>
+    <string name="settings_accent_rosewood">Rosewood</string>
     <string name="crafted_app_information">About</string>
     <string name="crafted_update_available">Available</string>
     <string name="crafted_update_up_to_date">Up to date</string>

@@ -4,13 +4,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
 import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.data.AccentColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -119,10 +122,41 @@ private val aurioMaterialShapes = Shapes(
     extraLarge = LumaShapes.Dialog,
 )
 
-@Composable fun LumaTheme(theme: String, content: @Composable () -> Unit) {
+private data class AccentSwatches(val light: Color, val dark: Color)
+
+private val accentSwatches = mapOf(
+    AccentColor.SLATE_BLUE to AccentSwatches(lightAccent, darkAccent),
+    AccentColor.EUCALYPTUS to AccentSwatches(Color(0xFF4C6255), Color(0xFFA9C1AF)),
+    AccentColor.BORDEAUX to AccentSwatches(Color(0xFF754D59), Color(0xFFD8ADB8)),
+    AccentColor.SMOKY_PLUM to AccentSwatches(Color(0xFF665671), Color(0xFFC5B3D1)),
+    AccentColor.ANTIQUE_BRASS to AccentSwatches(Color(0xFF6E5E40), Color(0xFFD0BD94)),
+    AccentColor.ROSEWOOD to AccentSwatches(Color(0xFF76564D), Color(0xFFD4B2A5)),
+)
+
+internal fun AccentColor.swatch(dark: Boolean): Color =
+    accentSwatches.getValue(this).let { if (dark) it.dark else it.light }
+
+internal fun appColorScheme(dark: Boolean, accent: AccentColor): ColorScheme {
+    val base = if (dark) aurioDarkColors else aurioLightColors
+    if (accent == AccentColor.SLATE_BLUE) return base
+    val primary = accent.swatch(dark)
+    val container = lerp(base.surface, primary, if (dark) .24f else .13f)
+    val onContainer = if (dark) lerp(primary, Color.White, .65f) else primary
+    return base.copy(
+        primary = primary, primaryContainer = container, onPrimaryContainer = onContainer,
+        secondary = primary, secondaryContainer = container, onSecondaryContainer = onContainer,
+        inversePrimary = accent.swatch(!dark), surfaceTint = primary,
+    )
+}
+
+@Composable fun LumaTheme(
+    theme: String,
+    accent: AccentColor = AccentColor.SLATE_BLUE,
+    content: @Composable () -> Unit,
+) {
     val dark = theme == "dark" || theme == "system" && isSystemInDarkTheme()
     MaterialTheme(
-        colorScheme = if (dark) aurioDarkColors else aurioLightColors,
+        colorScheme = remember(dark, accent) { appColorScheme(dark, accent) },
         typography = LumaTypography,
         shapes = aurioMaterialShapes,
         content = content,

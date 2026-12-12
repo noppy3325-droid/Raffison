@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.WindowCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -26,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import jp.noppy.lumamusic.core.dsp.DspConfig
 import jp.noppy.lumamusic.core.dsp.SoundMode
+import jp.noppy.lumamusic.data.AccentColor
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.data.TrackFolder
 import jp.noppy.lumamusic.data.PlayHistory
@@ -48,7 +50,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Real app routes through its accessibility actions, without shell input injection.
+/** Real app routes through accessibility actions and touch gestures.
  * Fixtures are private silent PCM/generated artwork. Existing music and settings survive cleanup.
  */
 @RunWith(AndroidJUnit4::class)
@@ -133,6 +135,7 @@ class UiSmokeTest {
     }
 
     private fun screenshot(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("captureScreenshots") == "false") return
         Thread.sleep(400)
         val image = instrumentation.uiAutomation.takeScreenshot() ?: error("Screenshot unavailable: $name")
         val directory = File(context.getExternalFilesDir(null), "ui-smoke").apply { mkdirs() }
@@ -237,11 +240,55 @@ class UiSmokeTest {
         }
     }
 
+    @Test fun accentPickerSavesSelectionAndClosesWithDownwardSwipe() = runBlocking {
+        val original = app.settings.preferences.first().accentColor
+        val activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        val title = activity.getString(R.string.settings_accent_color)
+        val blue = activity.getString(R.string.settings_accent_slate_blue)
+        val bordeaux = activity.getString(R.string.settings_accent_bordeaux)
+        fun accentSelected(label: String) = nodes().any { node ->
+            node.text?.toString() == label && generateSequence(node) { it.parent }.take(4).any { it.isChecked }
+        }
+        fun settingsShowsBordeaux() = nodes().any {
+            it.isVisibleToUser && AccessibilityNodeInfoCompat.wrap(it).stateDescription?.toString() == bordeaux
+        }
+        try {
+            app.settings.accentColor(AccentColor.SLATE_BLUE)
+            click(activity.getString(R.string.settings_title))
+            repeat(4) {
+                if (!nodes().any { it.isVisibleToUser && it.text?.toString() == title }) {
+                    swipe(activity, .55f, .78f, .55f, .44f)
+                }
+            }
+            click(title)
+            eventually("the default accent is selected") { accentSelected(blue) }
+            click(bordeaux)
+            eventually("the settings row reflects the saved accent") {
+                runBlocking { app.settings.preferences.first().accentColor == AccentColor.BORDEAUX } && settingsShowsBordeaux()
+            }
+            click(title)
+            eventually("the picker remembers the selected accent") { accentSelected(bordeaux) }
+            assertFalse(textPresent(activity.getString(R.string.common_close)))
+            val bounds = android.graphics.Rect().also { rect ->
+                nodes().first { it.isHeading && it.text?.toString() == title }.getBoundsInScreen(rect)
+            }
+            val startY = bounds.centerY()
+            val endY = activity.window.decorView.height - 30
+            val command = "input swipe ${bounds.centerX()} $startY ${bounds.centerX()} $endY 350"
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
+                it.readBytes()
+            }
+            eventually("dragging down closes the picker") { settingsShowsBordeaux() }
+        } finally {
+            main { activity.finish() }
+            app.settings.accentColor(original)
+        }
+    }
+
     @Test fun softwareUpdateOpensFromSettingsAndFromItsNotificationRoute() = runBlocking {
         val updates = app.updates
         val original = app.settings.preferences.first()
-        val title = context.getString(R.string.update_title)
-        val check = context.getString(R.string.update_check)
         var activity: Activity? = null
         try {
             app.settings.text("theme", "light")
@@ -249,12 +296,14 @@ class UiSmokeTest {
             val intent = Intent(context, AurioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val settingsActivity = instrumentation.startActivitySync(intent)
             activity = settingsActivity
+            val title = settingsActivity.getString(R.string.update_title)
+            val check = settingsActivity.getString(R.string.update_check)
             click("ライブラリ", tab = true)
             click("設定")
             screenshot("v150-settings-light")
             click(title)
             eventually("manual update check is available") { textPresent(check) }
-            assertTrue(textPresent(context.getString(R.string.update_current, updates.currentVersion)))
+            assertTrue(textPresent(settingsActivity.getString(R.string.update_current, updates.currentVersion)))
             screenshot("v150-updates-light")
 
             if (InstrumentationRegistry.getArguments().getString("liveReleaseCheck") == "true") {
@@ -1151,7 +1200,9 @@ class UiSmokeTest {
             click("再生情報")
             eventually("output diagnostics expand") { textPresent("AudioTrack設定") }
             screenshot("v190-audio-diagnostics")
-            click("閉じる")
+            assertFalse("The output sheet uses the drag handle without a close button", textPresent("閉じる"))
+            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            eventually("output sheet closes") { !textPresent("実際の出力先") }
             screenshot("09-settings-light")
             app.settings.text("theme", "dark")
             Thread.sleep(1000)
@@ -1320,7 +1371,17 @@ class UiSmokeTest {
                     player.seekToDefaultPosition(1)
                     driveStandbyOrientation(standby, 0)
                 }
-                eventually("portrait returns to the regular player and playback continues") {
+                assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+                eventually("rotation and back leave standby active") {
+                    screen.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                        textPresent("スタンバイを終了") && textPresent("レコード盤") && playingTrack(second)
+                }
+                click("サウンド")
+                eventually("sound settings open from standby") { textPresent("Raffison Enhance") }
+                click("閉じる")
+                eventually("closing sound settings returns to standby") { textPresent("スタンバイを終了") && playingTrack(second) }
+                click("スタンバイを終了")
+                eventually("close restores the portrait player and playback continues") {
                     screen.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
                         textPresent("プレイヤーを閉じる") && !textPresent("レコード盤") && playingTrack(second)
                 }

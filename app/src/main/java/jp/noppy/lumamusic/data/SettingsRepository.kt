@@ -14,6 +14,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.lumaPreferences by preferencesDataStore("luma")
+private val accentColorKey = stringPreferencesKey("accentColor")
+
+enum class AccentColor { SLATE_BLUE, EUCALYPTUS, BORDEAUX, SMOKY_PLUM, ANTIQUE_BRASS, ROSEWOOD }
+
 data class Preferences(
     val mode: OutputMode = OutputMode.USB_HIGH_QUALITY,
     val keepAwake: Boolean = false,
@@ -28,6 +32,7 @@ data class Preferences(
     val glass: Float = .65f,
     val glassQuality: String = "BALANCED",
     val showPlayerVolumeBar: Boolean = true,
+    val accentColor: AccentColor = AccentColor.SLATE_BLUE,
 )
 data class PlaybackSnapshot(
     val uris: List<String>,
@@ -56,6 +61,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
         glass = p[floatPreferencesKey("glass")] ?: .65f,
         glassQuality = p[stringPreferencesKey("glassQuality")] ?: "BALANCED",
         showPlayerVolumeBar = p[booleanPreferencesKey("showPlayerVolumeBar")] ?: true,
+        accentColor = AccentColor.entries.firstOrNull { it.name == p[accentColorKey] } ?: AccentColor.SLATE_BLUE,
     ) }
     val soundSettings = store.data.map { p -> runCatching {
         val j = JSONObject(p[stringPreferencesKey("sound")] ?: "{}")
@@ -135,6 +141,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
         store.edit { it[stringPreferencesKey("queue")] = payload.toString() }
     }
     suspend fun mode(mode: OutputMode) { store.edit { it[stringPreferencesKey("mode")] = mode.name } }
+    suspend fun accentColor(value: AccentColor) { store.edit { it[accentColorKey] = value.name } }
     suspend fun boolean(key: String, value: Boolean) { store.edit { it[booleanPreferencesKey(key)] = value } }
     suspend fun number(key: String, value: Float) { store.edit { it[floatPreferencesKey(key)] = value } }
     suspend fun text(key: String, value: String) { store.edit { it[stringPreferencesKey(key)] = value } }

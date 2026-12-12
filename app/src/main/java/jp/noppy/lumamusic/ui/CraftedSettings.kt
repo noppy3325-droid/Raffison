@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -443,13 +442,12 @@ internal fun CraftedSheet(title: String, onDismiss: () -> Unit, content: @Compos
         },
     ) {
         Column(Modifier.fillMaxWidth().heightIn(max = height * .92f).imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                CraftedIconButton(Icons.Rounded.Close, stringResource(R.string.common_close), onDismiss)
-            }
+            Text(
+                title,
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp),
