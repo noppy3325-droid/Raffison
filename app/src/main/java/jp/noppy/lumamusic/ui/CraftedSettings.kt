@@ -363,6 +363,7 @@ internal fun CraftedChoiceChip(
     label: String,
     selected: Boolean,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -374,10 +375,13 @@ internal fun CraftedChoiceChip(
     }
     val background = if (selected && enabled) colors.primary else colors.onSurface.copy(alpha = .07f)
     Row(
-        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(LumaShapes.Pill)
+        Modifier.minimumInteractiveComponentSize()
+            .heightIn(min = if (compact) 36.dp else 48.dp)
+            .widthIn(min = 48.dp)
+            .clip(LumaShapes.Pill)
             .selectable(selected, interactions, LocalIndication.current, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .aurioPressScale(interactions).background(background)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -103,7 +104,8 @@ class UpdateTypographyDeviceTest {
                                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                Box(Modifier.width(320.dp)) {
+                                // A tall emulator can fit the entire page and expose no scroll action.
+                                Box(Modifier.width(320.dp).heightIn(max = 520.dp)) {
                                     UpdateScreen(updates, savePlayback = {}) { closed.countDown() }
                                 }
                             }
@@ -123,7 +125,10 @@ class UpdateTypographyDeviceTest {
             visibleNodes().firstOrNull(matches)?.let { return it }
             Thread.sleep(50)
         }
-        error("Expected update element is missing. Visible text: ${visibleNodes().mapNotNull { it.text }}")
+        val visible = visibleNodes().mapNotNull { node ->
+            node.text?.let { "${it.toString().replace("\n", "\\n")} (heading=${node.isHeading})" }
+        }
+        error("Expected update element is missing. Visible text: $visible")
     }
 
     private fun visibleNodes(): List<AccessibilityNodeInfo> {

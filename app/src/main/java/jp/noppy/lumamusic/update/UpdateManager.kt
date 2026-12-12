@@ -115,9 +115,12 @@ internal class UpdateManager(private val context: Context) {
 
     fun refresh() { scope.launch { check(manual = true) } }
 
-    /** False requests WorkManager backoff. A duplicate trigger leaves the active operation in charge. */
+    /** False requests WorkManager backoff. An automatic trigger yields to an active operation. */
     suspend fun check(manual: Boolean): Boolean {
-        if (!operations.tryLock()) return true
+        if (!operations.tryLock()) {
+            if (!manual || state.value.check == CheckPhase.Checking) return true
+            operations.lock()
+        }
         try {
             load()
             if (sessionBusy() || state.value.installRequested) return true

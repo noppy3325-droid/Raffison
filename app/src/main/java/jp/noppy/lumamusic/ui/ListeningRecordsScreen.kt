@@ -107,15 +107,15 @@ internal fun ListeningRecordsScreen(
                 },
             )
         }
-        RecordsChoices(Modifier.padding(horizontal = LumaSpacing.Page)) {
+        RecordsChoices(Modifier.padding(start = LumaSpacing.Page, end = LumaSpacing.Page, top = 4.dp, bottom = LumaSpacing.Small)) {
             RecordsTab.entries.forEach { option ->
-                CraftedChoiceChip(stringResource(option.label), tab == option) { onTab(option) }
+                CraftedChoiceChip(stringResource(option.label), tab == option, compact = true) { onTab(option) }
             }
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = if (tab == RecordsTab.Summary) summaryList else historyList,
-            contentPadding = libraryListPadding(bottomPadding + LumaSpacing.Medium, top = 12.dp),
+            contentPadding = libraryListPadding(bottomPadding + LumaSpacing.Medium, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LumaSpacing.Small),
         ) {
             if (calendar != null) {
@@ -152,15 +152,22 @@ internal fun ListeningRecordsScreen(
                 }
                 if (ranking.isNotEmpty()) {
                     item(key = "ranking-header") {
-                        Column(Modifier.padding(top = LumaSpacing.Small)) {
+                        Column(
+                            Modifier.padding(top = LumaSpacing.Small),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(
                                 stringResource(R.string.records_leaderboard),
                                 Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             RecordsChoices {
-                                CraftedChoiceChip(stringResource(R.string.records_order_play_count), !sortByTime) { sortByTime = false }
-                                CraftedChoiceChip(stringResource(R.string.records_order_play_time), sortByTime) { sortByTime = true }
+                                CraftedChoiceChip(
+                                    stringResource(R.string.records_order_play_count), !sortByTime, compact = true,
+                                ) { sortByTime = false }
+                                CraftedChoiceChip(
+                                    stringResource(R.string.records_order_play_time), sortByTime, compact = true,
+                                ) { sortByTime = true }
                             }
                         }
                     }

@@ -1,6 +1,6 @@
 # Raffisonのアプリ内更新と配布手順
 
-Raffisonはビルド設定に固定した公開リポジトリの安定版を確認します。更新対象はGitHubで `latest` に指定したリリースです。古い版や同じ版は更新候補に入りません。 [公式リポジトリ](https://github.com/noppy3325-droid/Aurio/releases) · [GitHubのリリースAPI](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+Raffisonはビルド設定に固定した公開リポジトリの安定版を確認します。更新対象はGitHubで `latest` に指定したリリースです。古い版や同じ版は更新候補に入りません。 [公式リポジトリ](https://github.com/noppy3325-droid/Raffison/releases) · [GitHubのリリースAPI](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
 
 ## 配布するファイル
 

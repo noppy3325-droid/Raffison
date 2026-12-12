@@ -6,9 +6,9 @@ android {
         applicationId = "jp.noppy.lumamusic"
         minSdk = 29
         targetSdk = 37
-        versionCode = 49
-        versionName = "2.1.1"
-        buildConfigField("String", "UPDATE_REPOSITORY", "\"noppy3325-droid/Aurio\"")
+        versionCode = 50
+        versionName = "2.1.2"
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"noppy3325-droid/Raffison\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

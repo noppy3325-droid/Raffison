@@ -61,7 +61,7 @@ class ReleaseRepositoryTest {
         for ((index, pair) in versions.zipWithNext().withIndex()) {
             val (installed, available) = pair
             val tag = "v$available"
-            val root = "https://github.com/noppy3325-droid/Aurio/releases/download/$tag"
+            val root = "https://github.com/noppy3325-droid/Raffison/releases/download/$tag"
             val compatibilityName = "Aurio-$available.apk"
             val displayName = "Raffison-$tag.apk"
             val installedCode = 47L + index
@@ -279,8 +279,8 @@ class ReleaseRepositoryTest {
     }
 
     private companion object {
-        const val latestUrl = "https://api.github.com/repos/noppy3325-droid/Aurio/releases/latest"
-        const val assetRoot = "https://github.com/noppy3325-droid/Aurio/releases/download/v1.10.0"
+        const val latestUrl = "https://api.github.com/repos/noppy3325-droid/Raffison/releases/latest"
+        const val assetRoot = "https://github.com/noppy3325-droid/Raffison/releases/download/v1.10.0"
         const val apkName = "Aurio-1.10.0.apk"
         const val apkUrl = "$assetRoot/$apkName"
         const val manifestUrl = "$assetRoot/update.json"

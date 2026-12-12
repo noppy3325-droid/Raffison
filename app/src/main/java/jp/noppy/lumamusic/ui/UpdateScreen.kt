@@ -86,16 +86,22 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
     var externalError by remember { mutableStateOf(false) }
     var installLaunchError by remember { mutableStateOf(false) }
     val requestInstall = { digest: String ->
+        permissionTarget = null
         installTarget = digest
         installingFromHere = true
         installLaunchError = false
         updates.install(digest, savePlayback)
     }
+    val resumePermittedInstall = {
+        val digest = permissionTarget
+        if (digest != null && installer.canInstall()) requestInstall(digest)
+    }
     val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        // Settings does not define an activity result; check the actual permission again.
-        val target = permissionTarget
-        permissionTarget = null
-        if (target != null && installer.canInstall()) requestInstall(target)
+        resumePermittedInstall()
+    }
+    // Settings defines no result. A device may return a result before the app comes back to the foreground.
+    LaunchedEffect(lifecycle, install) {
+        if (lifecycle == Lifecycle.State.RESUMED) resumePermittedInstall()
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) updates.setNotifications(true)
@@ -200,7 +206,7 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                     InstallState.AwaitingPermission -> {
                         Text(stringResource(R.string.update_unknown_sources))
                         TextButton({
-                            permissionTarget = installTarget
+                            permissionTarget = installTarget ?: candidate?.sha256?.takeIf { state.transfer == TransferPhase.Ready }
                             installLaunchError = !launchSafely {
                                 installPermission.launch(installer.permissionIntent())
                                 true
@@ -208,6 +214,7 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                             if (installLaunchError) permissionTarget = null
                         }) { Text(stringResource(R.string.update_device_settings)) }
                         TextButton({
+                            permissionTarget = null
                             installTarget = null
                             installingFromHere = false
                             installLaunchError = false
