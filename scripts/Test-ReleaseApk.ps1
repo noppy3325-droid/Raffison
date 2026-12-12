@@ -127,12 +127,13 @@ $versionName = $Tag.Substring(1)
 if (![version]::TryParse($versionName, [ref] $null)) {
     throw 'The release tag version components must fit in 32-bit integers.'
 }
-$assetName = "Aurio-$versionName.apk"
 $maxApkBytes = 2GB - 1
 $apk = Get-Item -LiteralPath $ApkPath
-if ($apk.Name -cne $assetName -or $apk.PSIsContainer -or $apk.Length -le 0 -or $apk.Length -gt $maxApkBytes) {
-    throw "Expected an APK named $assetName containing between 1 and $maxApkBytes bytes."
+$allowedNames = @("Aurio-$versionName.apk", "Raffison-v$versionName.apk")
+if ($apk.Name -cnotin $allowedNames -or $apk.PSIsContainer -or $apk.Length -le 0 -or $apk.Length -gt $maxApkBytes) {
+    throw "Expected an APK named $($allowedNames -join ' or ') containing between 1 and $maxApkBytes bytes."
 }
+$assetName = $apk.Name
 if ([System.IO.Path]::GetFileName($ManifestPath) -cne 'update.json') {
     throw 'The manifest must be named update.json.'
 }

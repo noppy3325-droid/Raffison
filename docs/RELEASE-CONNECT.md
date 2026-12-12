@@ -4,11 +4,13 @@ Raffisonはビルド設定に固定した公開リポジトリの安定版を確
 
 ## 配布するファイル
 
-同じリリースに次の2ファイルを載せます。
+移行版の2.1.3には、2.1.2からアプリ内で更新できるように次の3ファイルを載せます。2.1.1以前からは、Raffison名のAPKを手動で上書きします。
 
 - `Aurio-<versionName>.apk`。アプリ内更新が読むリリース用APKです。Raffisonへの改名後も既存のアップデーターがこのファイル名を要求します。アプリIDは `jp.noppy.lumamusic` で、公開版と同じ署名を使います。
 - `Raffison-v<versionName>.apk`。手動配布向けの名前です。署名と検証を終えた互換用APKを、内容を変えずにコピーします。アプリ内更新用の `update.json` は互換用APKの名前を指します。
 - `update.json`。APKの `versionName`、`versionCode`、`minSdk`、`abis`、`assetName`、`size`、`sha256` が入ります。
+
+2.1.3以降の更新機能は、`update.json` の `assetName` が `Raffison-v<versionName>.apk` の場合も受け入れます。Raffison名のAPKだけで公開する場合は、そのAPKから `update.json` を生成します。2.1.2から2.1.3を経由せずにRaffison名だけの版へ更新する場合は、手動で上書きします。
 
 タグは `v<versionName>` とし、`versionCode` は過去の配布版より大きくします。APKのサイズとSHA-256は署名後のファイルから求めます。ネイティブライブラリを含むAPKでは実際のABIを列挙します。含まない場合は `abis: ["universal"]` を使います。
 
@@ -21,7 +23,9 @@ Raffisonはビルド設定に固定した公開リポジトリの安定版を確
 ./scripts/Test-ReleaseApk.ps1 -ApkPath release/Aurio-1.5.0.apk -Tag v1.5.0 -ManifestPath release/update.json
 ```
 
-GitHub Actionsでは、同一リポジトリの成功した実行で作った2ファイル入りのアーティファクトを、手動の `Release preflight` で検証できます。実行IDとアーティファクト名を指定します。このワークフローは読み取り権限で実行します。
+Raffison名のAPKを使う場合は、上記のAPKパスを `release/Raffison-v1.5.0.apk` に置き換えます。
+
+GitHub Actionsでは、同一リポジトリの成功した実行で作った2ファイル入りのアーティファクトを、手動の `Release preflight` で検証できます。実行IDとアーティファクト名、APKの名前形式を指定します。このワークフローは読み取り権限で実行します。
 
 ## アプリ内での更新
 

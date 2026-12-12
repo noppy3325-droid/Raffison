@@ -56,6 +56,19 @@ class ReleaseRepositoryTest {
         Unit
     }
 
+    @Test fun downloadsRaffisonOnlyRelease() = runBlocking {
+        val name = "Raffison-v1.10.0.apk"
+        val metadata = manifestJson(assetName = name).toByteArray()
+        val transport = Transport()
+        transport.setManifest(metadata.decodeToString())
+        transport.release = releaseJson(assets = listOf(assetJson("update.json", metadata), assetJson(name, apkBytes)))
+        val candidate = transport.fresh("1.9.0").candidate!!
+        assertEquals(name, candidate.assetName)
+        val output = temporary.newFile()
+        transport.repository.download(candidate, output) {}
+        assertEquals(apkBytes.toList(), output.readBytes().toList())
+    }
+
     @Test fun downloadsTheCompatibilityAssetAcrossTheRebrandAndTheNextUpdate() = runBlocking {
         val versions = listOf("2.0.1", "2.1.0", "2.1.1")
         for ((index, pair) in versions.zipWithNext().withIndex()) {
@@ -230,6 +243,7 @@ class ReleaseRepositoryTest {
                     latestUrl -> Connection(url, apiStatus, release.toByteArray(), apiHeaders, apiFailure)
                     manifestUrl -> Connection(url, 200, manifest)
                     apkUrl -> Connection(url, 302, headers = mapOf("Location" to redirect))
+                    "$assetRoot/Raffison-v1.10.0.apk" -> Connection(url, 302, headers = mapOf("Location" to redirect))
                     cdnUrl -> Connection(url, 200, downloadBytes, downloadHeaders)
                     else -> error("Unexpected request to $url")
                 }.also(requests::add)

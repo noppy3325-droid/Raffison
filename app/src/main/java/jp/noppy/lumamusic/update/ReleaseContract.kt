@@ -95,7 +95,7 @@ internal object ReleaseContract {
         val abiSet = abis.toSet()
         validate(abiSet.size == abis.size && ("universal" !in abiSet || abiSet.size == 1), "Ambiguous ABI list")
         val name = metadata.string("assetName")
-        validate(name == apkName(latest.versionName), "Invalid standalone APK name")
+        validate(name in apkNames(latest.versionName), "Invalid standalone APK name")
         val apk = asset(latest, name, maxApkBytes)
         validate(metadata.integer("size") == apk.size, "APK size differs from GitHub asset size")
         val sha256 = normalizeSha256(metadata.string("sha256"))
@@ -108,7 +108,7 @@ internal object ReleaseContract {
 
     fun validateDownload(candidate: UpdateCandidate) {
         parseVersion(candidate.versionName)
-        validate(candidate.assetName == apkName(candidate.versionName), "Invalid standalone APK name")
+        validate(candidate.assetName in apkNames(candidate.versionName), "Invalid standalone APK name")
         validate(candidate.url == canonicalAssetUrl(candidate.versionName, candidate.assetName), "Invalid APK URL")
         validate(candidate.size in 1..maxApkBytes, "Invalid APK size")
         normalizeSha256(candidate.sha256)
@@ -117,7 +117,8 @@ internal object ReleaseContract {
     private fun canonicalAssetUrl(version: String, name: String): String =
         "https://github.com/$repository/releases/download/v$version/$name"
 
-    private fun apkName(version: String): String = "Aurio-$version.apk"
+    private fun apkNames(version: String): Set<String> =
+        setOf("Aurio-$version.apk", "Raffison-v$version.apk")
 
     private fun normalizeSha256(value: String): String {
         validate(sha256Pattern.matches(value), "Invalid SHA-256 digest")
