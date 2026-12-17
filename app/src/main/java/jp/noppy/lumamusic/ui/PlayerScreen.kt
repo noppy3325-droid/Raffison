@@ -49,6 +49,7 @@ import androidx.media3.common.Player
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Track
+import jp.noppy.lumamusic.data.isNavidrome
 import jp.noppy.lumamusic.playback.PlaybackUi
 
 private const val StatusIconContrast = 3.5f
@@ -242,7 +243,8 @@ internal fun PlayerScreen(
                                         active = menu, iconSize = 24.dp, ink = menuInk)
                                     AurioMenu(menu, { menu = false }) {
                                         track?.let { target ->
-                                            EditTrackMenuItem { menu = false; vm.openStudio(target) }
+                                            if (target.isNavidrome) NavidromeOfflineMenu(target, vm) { menu = false }
+                                            else EditTrackMenuItem { menu = false; vm.openStudio(target) }
                                         }
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.player_vinyl_standby)) },

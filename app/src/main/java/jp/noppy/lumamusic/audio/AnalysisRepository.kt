@@ -32,11 +32,15 @@ class AnalysisRepository(private val context:Context,private val dao:LibraryDao)
     private fun identity(track:Track)="${track.uri}|${track.size}|${track.modified}|$VERSION"
     private fun AudioAnalysisCache.profile()=TrackAnalysis(estimatedLufs,peak,toneGains.split(',').map{it.toFloatOrNull()?:0f}.let{v->List(10){v.getOrElse(it){0f}}},frames,sampleRate,complete)
     suspend fun cached(track:Track,config:DspConfig):Pair<TrackAnalysis?, AudioMessage> = withContext(Dispatchers.IO) {
+        if (track.isNavidrome) return@withContext null to AudioMessage(R.string.sound_analysis_no_profile)
         val cache=dao.analysis(track.uri)?.takeIf{it.identity==identity(track)&&it.version==VERSION}
         if(cache?.error!=null)return@withContext null to AudioMessage(R.string.sound_analysis_failed)
         val profile=cache?.profile()
         if(config.analysisNormalizationMode == NormalizeMode.ALBUM){
-            val album=dao.tracks().first().filter{it.album==track.album && it.albumArtist.ifBlank{it.artist}==track.albumArtist.ifBlank{track.artist}}
+            val album = dao.tracks().first().filter {
+                !it.isNavidrome && it.album == track.album &&
+                    it.albumArtist.ifBlank { it.artist } == track.albumArtist.ifBlank { track.artist }
+            }
             val all=album.map{t->dao.analysis(t.uri)?.takeIf{it.identity==identity(t)&&it.error==null&&it.complete&&it.estimatedLufs!=null}}
             if(all.isEmpty()||all.any{it==null})return@withContext profile?.copy(estimatedLufs=null) to AudioMessage(R.string.sound_analysis_album_waiting)
             val rows=all.filterNotNull();val seconds=rows.sumOf{it.frames.toDouble()/it.sampleRate.coerceAtLeast(1)}.coerceAtLeast(.001)

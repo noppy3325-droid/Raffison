@@ -110,9 +110,17 @@ interface LibraryDao {
     fun tracks(): Flow<List<Track>>
     @Query("SELECT * FROM folders") fun folders(): Flow<List<MusicFolder>>
     @Query("SELECT * FROM folders") suspend fun folderList(): List<MusicFolder>
+    @Query("SELECT EXISTS(SELECT 1 FROM folders WHERE uri=:uri)")
+    fun hasFolder(uri: String): Boolean
     @Query("SELECT * FROM tracks WHERE uri=:uri") suspend fun track(uri: String): Track?
     @Query("SELECT * FROM tracks") suspend fun trackList(): List<Track>
     @Query("SELECT * FROM track_folders WHERE folderUri=:uri") suspend fun refsForFolder(uri: String): List<TrackFolder>
+    @Query("SELECT trackUri FROM track_folders WHERE folderUri=:folder")
+    fun trackIdsForFolder(folder: String): Flow<List<String>>
+    @Query("SELECT uri FROM tracks WHERE uri LIKE 'navidrome://%'")
+    suspend fun navidromeTrackIds(): List<String>
+    @Query("SELECT EXISTS(SELECT 1 FROM track_folders WHERE trackUri=:track AND folderUri=:folder)")
+    suspend fun hasTrackFolder(track: String, folder: String): Boolean
     @Query("DELETE FROM track_folders WHERE folderUri=:folder AND trackUri=:track") suspend fun removeRef(folder: String, track: String)
     @Query("UPDATE tracks SET externalLyrics=:lyrics WHERE uri=:uri") suspend fun externalLyrics(uri: String, lyrics: String?)
     @Query("UPDATE tracks SET artwork=:art, artworkThumbnail=:thumbnail, embeddedLyrics=:lyrics, bitDepth=COALESCE(:bits, bitDepth), sampleRate=COALESCE(:rate, sampleRate), channels=COALESCE(:channels, channels), mime=COALESCE(:mime, mime), detailState=:state WHERE uri=:uri AND modified=:modified AND size=:size")

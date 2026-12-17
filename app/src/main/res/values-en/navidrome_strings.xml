@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navidrome_source">Network music</string>
+    <string name="navidrome_address">Server URL</string>
+    <string name="navidrome_username">Username</string>
+    <string name="navidrome_password">Password</string>
+    <string name="navidrome_connect">Connect and sync</string>
+    <string name="navidrome_refresh">Refresh songs</string>
+    <string name="navidrome_disconnect">Disconnect</string>
+    <string name="navidrome_disconnected">Disconnected from Navidrome.</string>
+    <string name="navidrome_syncing">Contacting Navidrome…</string>
+    <string name="navidrome_invalid_address">Enter a server URL starting with http:// or https://.</string>
+    <string name="navidrome_sign_in_again">Reconnect your Navidrome account.</string>
+    <string name="navidrome_auth_failed">Couldn’t sign in to Navidrome. Check your username and password.</string>
+    <string name="navidrome_connection_failed">Couldn’t load songs from Navidrome. Check the URL and server status.</string>
+    <string name="navidrome_http_note">HTTP traffic is unencrypted. Use HTTPS when connecting from outside your local network.</string>
+    <string name="navidrome_local_permission">Allow Raffison to access the local network in Android settings.</string>
+    <string name="navidrome_offline_category">Downloaded</string>
+    <string name="navidrome_offline_empty">Navidrome tracks saved to this device appear here.</string>
+    <string name="navidrome_offline_save">Save to device</string>
+    <string name="navidrome_offline_remove">Remove download</string>
+    <string name="navidrome_offline_working">Working on download…</string>
+    <string name="navidrome_offline_saved">Saved to this device.</string>
+    <string name="navidrome_offline_removed">Download removed.</string>
+    <string name="navidrome_offline_save_failed">Couldn’t save the track. Check the server connection and available storage.</string>
+    <string name="navidrome_offline_remove_failed">Couldn’t remove the download.</string>
+    <plurals name="navidrome_synced">
+        <item quantity="one">Synced %d song.</item>
+        <item quantity="other">Synced %d songs.</item>
+    </plurals>
+</resources>

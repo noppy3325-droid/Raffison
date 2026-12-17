@@ -58,11 +58,13 @@ import jp.noppy.lumamusic.data.MusicPlaylist
 import jp.noppy.lumamusic.data.PlaylistEntry
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.data.UserTrack
+import jp.noppy.lumamusic.data.isNavidrome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class LibraryCategory(@param:StringRes val label: Int, val icon: ImageVector) {
     Songs(R.string.common_tracks, Icons.Rounded.MusicNote),
+    Offline(R.string.navidrome_offline_category, Icons.Rounded.DownloadDone),
     Albums(R.string.common_albums, Icons.Rounded.Album),
     Artists(R.string.common_artists, Icons.Rounded.Person),
     Folders(R.string.common_folders, Icons.Rounded.Folder),
@@ -130,6 +132,7 @@ internal fun LibraryScreen(
 ) {
     val scan by vm.scan.collectAsStateWithLifecycle()
     val playback by vm.playbackSummary.collectAsStateWithLifecycle()
+    val offlineTracks by vm.navidromeOfflineTracks.collectAsStateWithLifecycle()
     val isPlaylists = section == "playlists"
     var category by rememberSaveable { mutableStateOf(initialDetail?.category ?: if (isPlaylists) LibraryCategory.Playlists else LibraryCategory.Songs) }
     var detailKey by rememberSaveable { mutableStateOf(initialDetail?.key) }
@@ -183,9 +186,10 @@ internal fun LibraryScreen(
 
     val missingTitle = stringResource(R.string.library_missing_track)
     val missingDetail = stringResource(R.string.library_missing_detail)
-    val scopeTracks = remember(missingTitle, missingDetail, category, detailKey, tracks, favorites, albums, tracksByParent, folderPath, byUri, playlistEntries) {
+    val scopeTracks = remember(missingTitle, missingDetail, category, detailKey, tracks, favorites, offlineTracks, albums, tracksByParent, folderPath, byUri, playlistEntries) {
         when {
             category == LibraryCategory.Favorites -> tracks.filter { it.uri in favorites }
+            category == LibraryCategory.Offline -> tracks.filter { it.uri in offlineTracks }
             category == LibraryCategory.Albums && detailKey != null -> albums[detailKey].orEmpty().sortedWith(albumOrder)
             category == LibraryCategory.Artists && detailKey != null -> tracks.filter { it.artist == detailKey }
             category == LibraryCategory.Genres && detailKey != null -> tracks.filter { it.genre == detailKey }
@@ -232,7 +236,10 @@ internal fun LibraryScreen(
             }
         }
         if (detailKey == null && !isPlaylists) {
-            val categories = LibraryCategory.entries.filter { it != LibraryCategory.Playlists }
+            val hasNavidrome = remember(tracks) { tracks.any { it.isNavidrome } }
+            val categories = LibraryCategory.entries.filter {
+                it != LibraryCategory.Playlists && (it != LibraryCategory.Offline || hasNavidrome || category == it)
+            }
             ChoiceChips(categories, category, LibraryCategory::label) { category = it }
         }
         if (scan.running && initialDetail == null) {
@@ -244,6 +251,11 @@ internal fun LibraryScreen(
         }
         stateHolder.SaveableStateProvider("${category.name}:${detailKey.orEmpty()}:$folderPath") {
             when {
+                category == LibraryCategory.Offline && visible.isEmpty() -> Text(
+                    stringResource(R.string.navidrome_offline_empty),
+                    Modifier.padding(horizontal = LumaSpacing.Page, vertical = 16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 tracks.isEmpty() && detailKey == null && category !in setOf(LibraryCategory.Folders, LibraryCategory.Playlists) ->
                     LibraryEmpty(scan.running, folders, bottomContentPadding, addFolder)
                 detailKey == null && category == LibraryCategory.Albums -> {
@@ -555,12 +567,21 @@ internal fun TrackRow(
                 HistoryTrackByline(track.artist, historyTime)
             }
         }
+        if (track.isNavidrome) {
+            val offlineTracks by vm.navidromeOfflineTracks.collectAsStateWithLifecycle()
+            if (track.uri in offlineTracks) {
+                Icon(Icons.Rounded.DownloadDone, stringResource(R.string.navidrome_offline_category),
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            }
+        }
         if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites),
             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
         Box {
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {
-                EditTrackMenuItem { menu = false; vm.openStudio(track) }
+                if (track.isNavidrome && track.metadataState == "READY") {
+                    NavidromeOfflineMenu(track, vm) { menu = false }
+                } else if (!track.isNavidrome) EditTrackMenuItem { menu = false; vm.openStudio(track) }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_play_next)) },
                     leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },

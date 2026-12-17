@@ -19,6 +19,7 @@ class LumaApp : Application(), Configuration.Provider {
     }
     internal val playbackFiles = PlaybackFileAccess()
     val library by lazy { LibraryRepository(this, database, playbackFiles) }
+    internal val navidrome by lazy { NavidromeLibrary(this, database) }
     internal val studioSessions by lazy { StudioSessions(this) }
     internal val playbackHistory by lazy { PlaybackHistoryStore(library.dao) }
     val settings by lazy { SettingsRepository(this) }

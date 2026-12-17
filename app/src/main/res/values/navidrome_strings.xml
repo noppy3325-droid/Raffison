@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navidrome_source">ネットワーク音源</string>
+    <string name="navidrome_address">サーバーのURL</string>
+    <string name="navidrome_username">ユーザー名</string>
+    <string name="navidrome_password">パスワード</string>
+    <string name="navidrome_connect">接続して同期</string>
+    <string name="navidrome_refresh">曲一覧を更新</string>
+    <string name="navidrome_disconnect">接続を解除</string>
+    <string name="navidrome_disconnected">Navidromeとの接続を解除しました。</string>
+    <string name="navidrome_syncing">Navidromeと通信中…</string>
+    <string name="navidrome_invalid_address">http:// または https:// から始まるサーバーのURLを入力してください。</string>
+    <string name="navidrome_sign_in_again">Navidromeに接続し直してください。</string>
+    <string name="navidrome_auth_failed">Navidromeにログインできませんでした。ユーザー名とパスワードを確認してください。</string>
+    <string name="navidrome_connection_failed">Navidromeから曲一覧を取得できませんでした。URLとサーバーの状態を確認してください。</string>
+    <string name="navidrome_http_note">HTTPでの通信は暗号化されません。外部から接続する場合はHTTPSを使ってください。</string>
+    <string name="navidrome_local_permission">端末の設定でRaffisonのローカルネットワークへのアクセスを許可してください。</string>
+    <string name="navidrome_offline_category">保存済み</string>
+    <string name="navidrome_offline_empty">端末に保存したNavidromeの曲がここに表示されます。</string>
+    <string name="navidrome_offline_save">端末に保存</string>
+    <string name="navidrome_offline_remove">端末の保存を削除</string>
+    <string name="navidrome_offline_working">保存を処理中…</string>
+    <string name="navidrome_offline_saved">端末に保存しました。</string>
+    <string name="navidrome_offline_removed">端末の保存を削除しました。</string>
+    <string name="navidrome_offline_save_failed">曲を保存できませんでした。サーバーへの接続と端末の空き容量を確認してください。</string>
+    <string name="navidrome_offline_remove_failed">端末の保存を削除できませんでした。</string>
+    <plurals name="navidrome_synced"><item quantity="other">%d曲を同期しました。</item></plurals>
+</resources>

@@ -12,6 +12,8 @@ import android.os.Process
 import android.os.SystemClock
 import androidx.media3.common.*
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.audio.*
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -56,7 +58,7 @@ class PlaybackService : MediaSessionService() {
     private val dsp = LumaAudioProcessor()
     private val analysis by lazy { AnalysisRepository(this, app.library.dao) }
     private var analysisJob: Job? = null
-    private var libraryIndex: Map<String, Track> = emptyMap()
+    private var libraryIndex: Map<String, Track>? = null
     private var lastScheduledSnapshot: PlaybackSnapshot? = null
     private val queueEdits = Mutex()
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
@@ -93,8 +95,22 @@ class PlaybackService : MediaSessionService() {
                     .setEnableFloatOutput(false).setAudioProcessors(arrayOf(dsp)).build()
             }
         }.setEnableDecoderFallback(true)
+        val sources = ResolvingDataSource.Factory(app.playbackFiles.wrap(DefaultDataSource.Factory(this))) { spec ->
+            if (spec.uri.scheme != NavidromeScheme) spec
+            else {
+                val local = app.navidrome.offlineFile(spec.uri.toString())
+                if (local != null) return@Factory spec.withUri(Uri.fromFile(local))
+                val request = app.navidrome.request(spec.uri, "stream", "format" to "raw")
+                spec.buildUpon()
+                    .setUri(request.url)
+                    .setHttpMethod(DataSpec.HTTP_METHOD_POST)
+                    .setHttpBody(request.body)
+                    .setHttpRequestHeaders(spec.httpRequestHeaders + ("Content-Type" to "application/x-www-form-urlencoded"))
+                    .build()
+            }
+        }
         player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(app.playbackFiles.wrap(DefaultDataSource.Factory(this))))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -149,7 +165,10 @@ class PlaybackService : MediaSessionService() {
                         Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_VOLUME_CHANGED, Player.EVENT_TIMELINE_CHANGED
                     )
                 ) sampleListening()
-                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) refreshQueueMetadata()
+                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                    refreshQueueMetadata()
+                    scope.launch { yield(); pruneNavidromeQueue() }
+                }
                 if (transportChanged || events.containsAny(Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY)) save()
                 else if (events.contains(Player.EVENT_TIMELINE_CHANGED)) save(queueOnly = true)
             }
@@ -227,6 +246,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             app.library.tracks.conflate().collect { tracks ->
                 libraryIndex = withContext(Dispatchers.Default) { tracks.associateBy { it.uri } }
+                pruneNavidromeQueue()
                 refreshQueueMetadata()
             }
         }
@@ -394,7 +414,7 @@ class PlaybackService : MediaSessionService() {
             val job = scope.launch {
                 try {
                     val response = queueEdits.withLock {
-                        val track = withContext(Dispatchers.IO) { app.library.dao.track(uri)?.takeIf(::isReadable) }
+                        val track = withContext(Dispatchers.IO) { app.library.dao.track(uri)?.takeIf { isReadable(it) } }
                         if (track == null) SessionResult(SessionError.ERROR_IO) else insertIntoQueue(track, playNext)
                     }
                     result.set(response)
@@ -410,9 +430,11 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun isReadable(track: Track): Boolean = runCatching {
-        contentResolver.openFileDescriptor(Uri.parse(track.uri), "r")?.use { true } == true
-    }.getOrDefault(false)
+    private suspend fun isReadable(track: Track): Boolean =
+        if (track.isNavidrome) app.navidrome.hasTrack(track)
+        else runCatching {
+            contentResolver.openFileDescriptor(Uri.parse(track.uri), "r")?.use { true } == true
+        }.getOrDefault(false)
 
     private fun insertIntoQueue(track: Track, playNext: Boolean): SessionResult {
         val count = player.mediaItemCount
@@ -431,13 +453,14 @@ class PlaybackService : MediaSessionService() {
     }
 
     private suspend fun restorePlayback() {
+        app.navidrome.restoreOfflineIndex()
         app.playbackCheckpoints.submit().await()
         val saved = app.settings.snapshot.first()
         // A new queue from the UI wins if it arrives while SAF files are being checked.
         if (player.mediaItemCount == 0) {
             val readable = withContext(Dispatchers.IO) {
                 saved.uris.mapIndexedNotNull { index, uri ->
-                    app.library.dao.track(uri)?.takeIf(::isReadable)?.let { index to it }
+                    app.library.dao.track(uri)?.takeIf { isReadable(it) }?.let { index to it }
                 }
             }
             if (player.mediaItemCount == 0) {
@@ -466,15 +489,38 @@ class PlaybackService : MediaSessionService() {
             }
         }
         restored = true
+        pruneNavidromeQueue()
         if (player.mediaItemCount > 0) save()
+    }
+
+    private suspend fun pruneNavidromeQueue() {
+        val available = libraryIndex ?: return
+        if (!restored) return
+        val candidates = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+            .filter { it.isNavidromeUri && it !in available }.toSet()
+        if (candidates.isEmpty()) return
+        val removed = withContext(Dispatchers.IO) {
+            candidates.filterTo(mutableSetOf()) { uri ->
+                val track = app.library.dao.track(uri)
+                track == null || !app.navidrome.hasTrack(track)
+            }
+        }
+        for (index in player.mediaItemCount - 1 downTo 0) {
+            val uri = player.getMediaItemAt(index).mediaId
+            if (uri in removed && libraryIndex?.containsKey(uri) != true) {
+                if (index == player.currentMediaItemIndex) player.pause()
+                player.removeMediaItem(index)
+            }
+        }
     }
 
     private fun updateProcessing() { app.output.processingIsUnchanged(DspRuntime.snapshot.get().config.mode == SoundMode.DIRECT && !DspRuntime.state.value.applied && player.volume == 1f && player.playbackParameters == PlaybackParameters.DEFAULT && !player.skipSilenceEnabled) }
     /** Metadata-only updates keep the exact existing LocalConfiguration and clipping/queue state. */
     private fun refreshQueueMetadata() {
+        val available = libraryIndex ?: return
         for (index in 0 until player.mediaItemCount) {
             val current = player.getMediaItemAt(index)
-            val track = libraryIndex[current.mediaId] ?: continue
+            val track = available[current.mediaId] ?: continue
             if (!current.mediaMetadata.matches(track)) {
                 player.replaceMediaItem(index, current.buildUpon().setMediaMetadata(track.sessionMetadata()).build())
             }

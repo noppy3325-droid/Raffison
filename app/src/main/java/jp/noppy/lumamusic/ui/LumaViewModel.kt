@@ -42,6 +42,7 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal fun openStudio(track: Track, lyrics: Boolean = false) {
+        if (track.isNavidrome && !lyrics) return
         val route = StudioRoute(track, lyrics)
         studio.value = route
         viewModelScope.launch {
@@ -98,7 +99,9 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         val lastHistory = buildMap { historyRows.forEach { putIfAbsent(stableTrackId(it.trackUri), it.playedAt) } }
         val canRead = app.contentResolver.persistedUriPermissions.asSequence()
             .filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
-        val availableUris = refs.asSequence().filter { it.folderUri in canRead }.map { it.trackUri }.toSet()
+        val availableUris = refs.asSequence()
+            .filter { it.folderUri.isNavidromeUri || it.folderUri == NavidromeOfflineFolder || it.folderUri in canRead }
+            .map { it.trackUri }.toSet()
         val candidates = tracks.filter { it.uri in availableUris }
         recommendHome(
             candidates, stats, lastHistory, favorites, playlistTracks, System.currentTimeMillis(),
@@ -111,6 +114,64 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
     val preferences = settings.preferences.stateIn(viewModelScope, SharingStarted.Eagerly, Preferences())
+    internal val navidromeAccount = app.navidrome.account.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val navidromeOfflineTracks = app.navidrome.offlineTrackIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    private val offlineOperations = MutableStateFlow<Set<String>>(emptySet())
+    internal val navidromeOfflineOperations = offlineOperations.asStateFlow()
+
+    internal fun changeNavidromeOffline(track: Track, save: Boolean) {
+        if (track.uri in offlineOperations.value) return
+        offlineOperations.update { it + track.uri }
+        viewModelScope.launch {
+            try {
+                if (save) app.navidrome.saveOffline(track) else app.navidrome.removeOffline(track)
+                val message = if (save) R.string.navidrome_offline_saved else R.string.navidrome_offline_removed
+                feedbackEvents.trySend(app.localizedText(message))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                val message = if (save) R.string.navidrome_offline_save_failed else R.string.navidrome_offline_remove_failed
+                feedbackEvents.trySend(app.localizedText(message))
+            } finally {
+                offlineOperations.update { it - track.uri }
+            }
+        }
+    }
+    private val mutableNavidromeStatus = MutableStateFlow(NavidromeStatus())
+    internal val navidromeStatus = mutableNavidromeStatus.asStateFlow()
+
+    internal fun connectNavidrome(address: String, username: String, password: String) = navidromeAction {
+        val count = app.navidrome.connect(address, username, password)
+        app.resources.getQuantityString(R.plurals.navidrome_synced, count, count)
+    }
+
+    internal fun refreshNavidrome(source: String) = navidromeAction {
+        val count = app.navidrome.refresh(source)
+        app.resources.getQuantityString(R.plurals.navidrome_synced, count, count)
+    }
+
+    internal fun disconnectNavidrome() = navidromeAction {
+        app.navidrome.disconnect()
+        app.localizedText(R.string.navidrome_disconnected)
+    }
+
+    private fun navidromeAction(block: suspend () -> String) {
+        if (mutableNavidromeStatus.value.busy) return
+        mutableNavidromeStatus.value = NavidromeStatus(busy = true)
+        viewModelScope.launch {
+            try {
+                mutableNavidromeStatus.value = NavidromeStatus(message = block())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                mutableNavidromeStatus.value = NavidromeStatus()
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableNavidromeStatus.value = NavidromeStatus(
+                    message = failure.localizedMessage ?: app.localizedText(R.string.navidrome_connection_failed), failed = true,
+                )
+            }
+        }
+    }
     val output = app.output.state
     fun refreshOutputs() = app.output.refreshDevices()
     fun selectOutput(id: Int?) = app.output.preferDevice(id)
@@ -156,7 +217,7 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         return readable
     }
 
-    private fun documentReadable(uri: String): Boolean? = try {
+    private fun documentReadable(uri: String): Boolean? = if (uri.isNavidromeUri) true else try {
         app.contentResolver.query(
             Uri.parse(uri), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
         )?.use { it.moveToFirst() }
@@ -179,16 +240,30 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun browseTrack(tracks: List<Track>, index: Int, openPlayer: () -> Unit) {
-        if (playback.playFromBrowse(tracks, index)) openPlayer()
+        val selected = tracks.getOrNull(index)
+        val unavailable = unavailableNavidromeIds(tracks)
+        val selectedIndex = if (unavailable.isEmpty() || selected == null) index
+            else index - tracks.subList(0, index).count { it.uri in unavailable }
+        if (selected != null && selected.uri !in unavailable &&
+            playback.playFromBrowse(if (unavailable.isEmpty()) tracks else tracks.filterNot { it.uri in unavailable }, selectedIndex)
+        ) openPlayer()
         else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
     }
     fun playGroup(tracks: List<Track>, shuffle: Boolean?, openPlayer: () -> Unit) {
-        if (playback.play(tracks, shuffle = shuffle)) openPlayer()
+        val unavailable = unavailableNavidromeIds(tracks)
+        if (playback.play(tracks.filterNot { it.uri in unavailable }, shuffle = shuffle)) openPlayer()
         else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
     }
     fun quickShuffle(tracks: List<Track>, openPlayer: () -> Unit) {
-        if (playback.quickShuffle(tracks)) openPlayer()
+        val unavailable = unavailableNavidromeIds(tracks)
+        if (playback.quickShuffle(tracks.filterNot { it.uri in unavailable })) openPlayer()
         else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
+    }
+
+    private fun unavailableNavidromeIds(candidates: List<Track>): Set<String> {
+        if (candidates.none { it.isNavidrome }) return emptySet()
+        val available = tracks.value.asSequence().filter { it.isNavidrome }.map { it.uri }.toHashSet()
+        return candidates.asSequence().filter { it.isNavidrome && it.uri !in available }.map { it.uri }.toSet()
     }
     fun enqueue(track: Track, next: Boolean) {
         playback.enqueue(track, next) { added ->

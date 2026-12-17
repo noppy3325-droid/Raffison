@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.*
 import jp.noppy.lumamusic.data.Track
+import jp.noppy.lumamusic.data.isNavidrome
 import jp.noppy.lumamusic.data.TagStudioException
 import jp.noppy.lumamusic.data.StudioLineInput
 import kotlinx.coroutines.CancellationException
@@ -121,7 +122,7 @@ internal fun LyricsStudio(vm: LumaViewModel, track: Track, session: String, clos
             pendingEdit = state.pendingTimingEdit
             lineEditor = state.lineInput
             mode = LyricsMode.entries.firstOrNull { it.name == state.lyricsMode } ?: LyricsMode.TEXT
-            sidecarRecovery = vm.library.sidecarRecovery(track)
+            if (!track.isNavidrome) sidecarRecovery = vm.library.sidecarRecovery(track)
             val saved = vm.lyricsDrafts.load(track.uri) ?: LyricsDraft.fromText(vm.library.lyrics(track), lrc = true)
             persisted = saved
             if (state.lyrics == null) draft = saved
@@ -325,7 +326,7 @@ internal fun LyricsStudio(vm: LumaViewModel, track: Track, session: String, clos
                             export.launch(track.title.replace(Regex("[/\\\\]"), "_") + ".lrc")
                         }
                     }, enabled = !busy && valid && draft.timedCount > 0) { Text(stringResource(R.string.studio_export)) }
-                    TextButton({
+                    if (!track.isNavidrome) TextButton({
                         runFileOperation(R.string.studio_sidecar_failed) {
                             sidecarRecovery = vm.library.sidecarRecovery(track)
                             if (sidecarRecovery == null) sidecarVersion = vm.library.lyricsSidecarVersion(track) to draft

@@ -24,6 +24,7 @@ import jp.noppy.lumamusic.audio.AnalysisRepository
 import jp.noppy.lumamusic.audio.DspRuntime
 import jp.noppy.lumamusic.core.dsp.*
 import jp.noppy.lumamusic.data.applyTo
+import jp.noppy.lumamusic.data.isNavidrome
 import jp.noppy.lumamusic.data.toDspPreset
 import jp.noppy.lumamusic.ui.*
 import kotlin.math.roundToInt
@@ -46,6 +47,7 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
     val active = config.mode == SoundMode.ENHANCE
     val canEdit = active && status.error == null
     val track = tracks.firstOrNull { it.uri == playback.mediaId }
+    val canAnalyze = track?.isNavidrome == false
 
     fun save(next: DspConfig) {
         val safe = next.safe()
@@ -62,12 +64,12 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
     }
 
     fun analyze(force: Boolean = false, album: Boolean = false) {
-        val current = track ?: return
+        val current = track?.takeUnless { it.isNavidrome } ?: return
         analyzing = true
         vm.action {
             try {
                 if (album) {
-                    tracks.filter { it.album == current.album && it.albumArtist.ifBlank { it.artist } == current.albumArtist.ifBlank { current.artist } }
+                    tracks.filter { !it.isNavidrome && it.album == current.album && it.albumArtist.ifBlank { it.artist } == current.albumArtist.ifBlank { current.artist } }
                         .forEach { repository.analyze(it) }
                 }
                 repository.analyze(current, force)
@@ -215,9 +217,9 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
                 )
                 CraftedButton(
                     stringResource(if (analyzing) R.string.sound_auto_analyzing else R.string.sound_auto_analyze_current),
-                    { analyze() }, enabled = canEdit && track != null && !analyzing,
+                    { analyze() }, enabled = canEdit && canAnalyze && !analyzing,
                 )
-                if (track != null) {
+                if (canAnalyze) {
                     CraftedButton(stringResource(R.string.sound_auto_reanalyze_current), { analyze(force = true) }, enabled = canEdit && !analyzing)
                 }
                 CraftedNote(stringResource(R.string.sound_auto_analysis_help))
@@ -249,7 +251,7 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
                     CraftedNote(stringResource(R.string.sound_normalization_album_help))
                     CraftedButton(
                         stringResource(R.string.sound_normalization_analyze_album), { analyze(album = true) },
-                        enabled = canEdit && track != null && !analyzing,
+                        enabled = canEdit && canAnalyze && !analyzing,
                     )
                 }
             }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -42,7 +43,7 @@ class LibraryRepository internal constructor(
 ) {
     val dao = db.library()
     val tracks = dao.tracks()
-    val folders = dao.folders()
+    val folders = dao.folders().map { folders -> folders.filterNot { it.uri.isNavidromeUri } }
     val userTracks = dao.userTracks()
     val playlists = dao.playlists()
     val entries = dao.entries()
@@ -137,6 +138,7 @@ class LibraryRepository internal constructor(
                 }
                 try {
                     for (folder in dao.folderList()) {
+                        if (folder.uri.isNavidromeUri) continue
                         val found = mutableSetOf<String>()
                         val sidecars = mutableSetOf<String>()
                         var folderError: String? = null
@@ -281,6 +283,7 @@ class LibraryRepository internal constructor(
 
     /** Stage C is called only for a visible/playing track or an explicit lyrics request. */
     suspend fun ensureDetails(uri: String): Track? = withContext(Dispatchers.IO) {
+        if (uri.isNavidromeUri) return@withContext dao.track(uri)
         detailSlots.withPermit { lock(uri).withLock {
             val track = dao.track(uri) ?: return@withLock null
             val cachedArtExists = listOfNotNull(track.artwork, track.artworkThumbnail).all { runCatching { File(Uri.parse(it).path.orEmpty()).exists() }.getOrDefault(false) }
@@ -386,6 +389,7 @@ class LibraryRepository internal constructor(
     suspend fun saveLyrics(uri: String, text: String) = db.withTransaction { val previous = dao.userTrack(uri) ?: UserTrack(uri); dao.userTrack(previous.copy(lyrics = text)) }
 
     internal suspend fun embeddedLyrics(track: Track): String = withContext(Dispatchers.IO) {
+        if (track.isNavidrome) return@withContext ""
         val detailed = ensureDetails(track.uri) ?: track
         detailed.embeddedLyrics?.let { return@withContext it }
         val uri = Uri.parse(track.uri)

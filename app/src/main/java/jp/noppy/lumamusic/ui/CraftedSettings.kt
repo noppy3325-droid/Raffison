@@ -400,12 +400,13 @@ internal fun CraftedInput(
     supportingText: @Composable (() -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
 ) {
     val colors = MaterialTheme.colorScheme
     TextField(
         value, onChange, modifier, enabled = enabled, label = { Text(label) },
         isError = error, supportingText = supportingText, singleLine = true,
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, visualTransformation = visualTransformation,
         shape = LumaShapes.Search,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = colors.onSurface.copy(alpha = .06f),

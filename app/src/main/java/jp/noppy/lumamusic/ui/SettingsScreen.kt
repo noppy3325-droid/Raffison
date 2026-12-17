@@ -188,6 +188,7 @@ fun SettingsScreen(
                 CraftedButton(stringResource(R.string.settings_rescan), { vm.rescan() })
             }
         }
+        NavidromeSettings(vm)
         StandbySettings(vm, prefs)
         CraftedGroup(stringResource(R.string.settings_system)) {
             CraftedRow(
