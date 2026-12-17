@@ -12,8 +12,6 @@ import android.os.Process
 import android.os.SystemClock
 import androidx.media3.common.*
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.audio.*
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -95,20 +93,7 @@ class PlaybackService : MediaSessionService() {
                     .setEnableFloatOutput(false).setAudioProcessors(arrayOf(dsp)).build()
             }
         }.setEnableDecoderFallback(true)
-        val sources = ResolvingDataSource.Factory(app.playbackFiles.wrap(DefaultDataSource.Factory(this))) { spec ->
-            if (spec.uri.scheme != NavidromeScheme) spec
-            else {
-                val local = app.navidrome.offlineFile(spec.uri.toString())
-                if (local != null) return@Factory spec.withUri(Uri.fromFile(local))
-                val request = app.navidrome.request(spec.uri, "stream", "format" to "raw")
-                spec.buildUpon()
-                    .setUri(request.url)
-                    .setHttpMethod(DataSpec.HTTP_METHOD_POST)
-                    .setHttpBody(request.body)
-                    .setHttpRequestHeaders(spec.httpRequestHeaders + ("Content-Type" to "application/x-www-form-urlencoded"))
-                    .build()
-            }
-        }
+        val sources = app.navidromePlaybackCache.audioFactory(app.playbackFiles.wrap(DefaultDataSource.Factory(this)))
         player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)

@@ -18,8 +18,8 @@ Raffisonはビルド設定に固定した公開リポジトリの安定版を確
 従来の鍵で署名したAPKを用意します。PowerShell 7とJDK、Android SDKのBuild Tools 36.0.0を使い、次の順に実行します。
 
 ```powershell
-./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v3.0.0.apk -Tag v3.0.0 -ManifestPath release/update.json -PreviousVersionCode 52 -Generate
-./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v3.0.0.apk -Tag v3.0.0 -ManifestPath release/update.json -PreviousVersionCode 52
+./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v3.0.1.apk -Tag v3.0.1 -ManifestPath release/update.json -PreviousVersionCode 53 -Generate
+./scripts/Test-ReleaseApk.ps1 -ApkPath release/Raffison-v3.0.1.apk -Tag v3.0.1 -ManifestPath release/update.json -PreviousVersionCode 53
 ```
 
 GitHub Actionsでは、同一リポジトリの成功した実行で作った2ファイル入りのアーティファクトを、手動の `Release preflight` で検証できます。実行IDとアーティファクト名を入力し、`apk_name_style` に `raffison` を指定します。このワークフローは読み取り権限で実行します。

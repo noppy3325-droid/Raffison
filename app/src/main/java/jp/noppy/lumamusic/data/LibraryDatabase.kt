@@ -113,6 +113,11 @@ interface LibraryDao {
     @Query("SELECT EXISTS(SELECT 1 FROM folders WHERE uri=:uri)")
     fun hasFolder(uri: String): Boolean
     @Query("SELECT * FROM tracks WHERE uri=:uri") suspend fun track(uri: String): Track?
+    @Query("""
+        SELECT size || ':' || mime || ':' || duration || ':' || modified FROM tracks WHERE uri=:uri
+        AND EXISTS(SELECT 1 FROM track_folders WHERE trackUri=:uri AND folderUri=:folder)
+    """)
+    fun trackCacheRevision(uri: String, folder: String): String?
     @Query("SELECT * FROM tracks") suspend fun trackList(): List<Track>
     @Query("SELECT * FROM track_folders WHERE folderUri=:uri") suspend fun refsForFolder(uri: String): List<TrackFolder>
     @Query("SELECT trackUri FROM track_folders WHERE folderUri=:folder")

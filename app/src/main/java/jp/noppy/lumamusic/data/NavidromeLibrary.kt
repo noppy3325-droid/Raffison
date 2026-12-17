@@ -91,6 +91,13 @@ internal class NavidromeLibrary(private val context: Context, private val databa
 
     fun offlineFile(uri: String): File? = offlineFiles.saved(uri)
 
+    fun audioCacheKey(uri: Uri): String {
+        val source = uri.host ?: throw IOException("Navidrome track is unavailable")
+        val revision = dao.trackCacheRevision(uri.toString(), "$NavidromeScheme://$source")
+            ?: throw IOException("Navidrome track is unavailable")
+        return "$uri|$revision"
+    }
+
     suspend fun restoreOfflineIndex() {
         if (offlineIndexReady) return
         withContext(Dispatchers.IO) {

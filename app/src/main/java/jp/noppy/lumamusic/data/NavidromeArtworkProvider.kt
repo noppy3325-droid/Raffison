@@ -17,18 +17,7 @@ class NavidromeArtworkProvider : ContentProvider() {
         return openPipeHelper<Unit>(uri, "image/*", null, null) { output, artwork, _, _, _ ->
             ParcelFileDescriptor.AutoCloseOutputStream(output).use { target ->
                 // A missing image is handled by the same placeholder as a local track without cover art.
-                runCatching {
-                    val request = app.navidrome.request(artwork, "getCoverArt", "size" to "768")
-                    val connection = request.open()
-                    try {
-                        connection.outputStream.use { it.write(request.body) }
-                        if (connection.responseCode == 200 && connection.contentType?.startsWith("image/") == true) {
-                            connection.inputStream.use { it.copyTo(target) }
-                        }
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
+                runCatching { app.navidromePlaybackCache.copyArtwork(artwork, target) }
             }
         }
     }

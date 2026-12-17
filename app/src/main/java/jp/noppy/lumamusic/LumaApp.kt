@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import jp.noppy.lumamusic.audio.OutputMonitor
 import jp.noppy.lumamusic.data.*
 import jp.noppy.lumamusic.playback.PlaybackFileAccess
+import jp.noppy.lumamusic.playback.NavidromePlaybackCache
 import jp.noppy.lumamusic.update.UpdateManager
 import jp.noppy.lumamusic.ui.RaffisonLaunchSession
 
@@ -20,6 +21,7 @@ class LumaApp : Application(), Configuration.Provider {
     internal val playbackFiles = PlaybackFileAccess()
     val library by lazy { LibraryRepository(this, database, playbackFiles) }
     internal val navidrome by lazy { NavidromeLibrary(this, database) }
+    internal val navidromePlaybackCache by lazy { NavidromePlaybackCache(this, navidrome) }
     internal val studioSessions by lazy { StudioSessions(this) }
     internal val playbackHistory by lazy { PlaybackHistoryStore(library.dao) }
     val settings by lazy { SettingsRepository(this) }
