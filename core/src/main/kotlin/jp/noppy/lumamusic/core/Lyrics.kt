@@ -1,15 +1,41 @@
 package jp.noppy.lumamusic.core
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.text.Normalizer
 import java.util.Locale
 
 data class LyricLine(val timeMs: Long?, val text: String)
+fun lyricsFileStem(filename: String): String =
+    Normalizer.normalize(filename.substringBeforeLast('.'), Normalizer.Form.NFC).lowercase(Locale.ROOT)
+
+fun decodeLyricsFile(input: InputStream): String {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val read = input.read(buffer)
+        if (read == -1) break
+        require(output.size() + read <= 1024 * 1024) { "Lyrics file is too large" }
+        output.write(buffer, 0, read)
+    }
+    val bytes = output.toByteArray()
+    val bom = bytes.take(2).map { it.toInt() and 0xff }
+    if (bom == listOf(0xff, 0xfe) || bom == listOf(0xfe, 0xff)) return bytes.toString(Charsets.UTF_16)
+    return try {
+        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+    } catch (_: CharacterCodingException) {
+        bytes.toString(charset("windows-31j"))
+    }
+}
+
 fun parseLrc(text: String): List<LyricLine> {
     val timestamp = Regex("\\[(\\d{1,3}):([0-5]?\\d)(?:[.:](\\d{1,3}))?]")
     val offset = Regex("\\[offset:([+-]?\\d+)]", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0
     val synced = mutableListOf<LyricLine>()
     val plain = mutableListOf<LyricLine>()
-    text.lineSequence().forEach { line ->
+    text.removePrefix("\uFEFF").lineSequence().forEach { line ->
         val tags = timestamp.findAll(line).toList()
         if (tags.isNotEmpty()) {
             val words = line.substring(tags.last().range.last + 1).trim()

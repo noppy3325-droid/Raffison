@@ -128,6 +128,8 @@ interface LibraryDao {
     suspend fun hasTrackFolder(track: String, folder: String): Boolean
     @Query("DELETE FROM track_folders WHERE folderUri=:folder AND trackUri=:track") suspend fun removeRef(folder: String, track: String)
     @Query("UPDATE tracks SET externalLyrics=:lyrics WHERE uri=:uri") suspend fun externalLyrics(uri: String, lyrics: String?)
+    @Query("UPDATE tracks SET embeddedLyrics=:lyrics WHERE uri=:uri AND modified=:modified AND size=:size")
+    suspend fun cacheEmbeddedLyrics(uri: String, modified: Long, size: Long, lyrics: String)
     @Query("UPDATE tracks SET artwork=:art, artworkThumbnail=:thumbnail, embeddedLyrics=:lyrics, bitDepth=COALESCE(:bits, bitDepth), sampleRate=COALESCE(:rate, sampleRate), channels=COALESCE(:channels, channels), mime=COALESCE(:mime, mime), detailState=:state WHERE uri=:uri AND modified=:modified AND size=:size")
     suspend fun details(uri: String, modified: Long, size: Long, art: String?, thumbnail: String?, lyrics: String?, bits: Int?, rate: Int?, channels: Int?, mime: String?, state: String)
     @Query("SELECT * FROM audio_analysis WHERE uri=:uri") suspend fun analysis(uri: String): AudioAnalysisCache?

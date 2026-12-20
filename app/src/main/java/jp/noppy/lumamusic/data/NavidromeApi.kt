@@ -1,5 +1,6 @@
 package jp.noppy.lumamusic.data
 
+import android.net.Network
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,14 +47,17 @@ internal suspend fun navidromeIsLocal(address: String): Boolean = withContext(Di
 internal class NavidromeApiException(val code: Int = 0) : IOException()
 
 internal class NavidromeRequest(val url: String, val body: ByteArray) {
-    fun open(): HttpURLConnection = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        instanceFollowRedirects = false
-        connectTimeout = 10_000
-        readTimeout = 15_000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        setFixedLengthStreamingMode(body.size)
+    fun open(network: Network? = null): HttpURLConnection {
+        val target = URI(url).toURL()
+        return ((network?.openConnection(target) ?: target.openConnection()) as HttpURLConnection).apply {
+            requestMethod = "POST"
+            instanceFollowRedirects = false
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setFixedLengthStreamingMode(body.size)
+        }
     }
 }
 

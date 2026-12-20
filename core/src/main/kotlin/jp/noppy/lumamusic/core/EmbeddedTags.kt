@@ -21,7 +21,8 @@ fun readEmbeddedTags(bytes: ByteArray): EmbeddedTags {
                 val flags = bytes[at + 9].toInt() and 255
                 if (flags == 0 && id in setOf("USLT", "SYLT")) {
                     val data = bytes.copyOfRange(at + 10, at + 10 + size)
-                    decodeLyricsFrame(data, id == "SYLT")?.let { return@runCatching EmbeddedTags(lyrics = it) }
+                    decodeLyricsFrame(data, id == "SYLT")?.takeUnless(String::isBlank)
+                        ?.let { return@runCatching EmbeddedTags(lyrics = it) }
                 }
                 at += 10 + size
             }
@@ -94,7 +95,9 @@ private fun readVorbisComments(bytes: ByteArray): String? = runCatching {
         val size = data.int
         if (size < 0 || size > data.remaining()) return@runCatching null
         val text = ByteArray(size).also(data::get).toString(Charsets.UTF_8)
-        if (text.substringBefore('=').uppercase(java.util.Locale.ROOT) in setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS")) return@runCatching text.substringAfter('=')
+        if (text.substringBefore('=').uppercase(java.util.Locale.ROOT) in setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", "UNSYNCED LYRICS", "LYRIC")) {
+            text.substringAfter('=', "").takeUnless(String::isBlank)?.let { return@runCatching it }
+        }
     }
     null
 }.getOrNull()

@@ -22,7 +22,8 @@
     <string name="player_play">Play</string>
     <string name="player_next">Next track</string>
     <string name="player_lyrics_edit">Edit lyrics</string>
-    <string name="player_lyrics_empty">No lyrics yet.\nPut an LRC file in the same folder as the track or add lyrics manually.</string>
+    <string name="player_lyrics_empty">No lyrics yet.\nPut an LRC or TXT file with the same name in the track’s folder, or add lyrics manually.</string>
+    <string name="player_lyrics_loading">Loading lyrics…</string>
     <string name="player_lyrics_lrc">Lyrics / LRC</string>
     <string name="player_lyrics_example">[00:12.50]Lyrics\nor plain text</string>
     <string name="player_lyrics_save">Save</string>

@@ -1,5 +1,6 @@
 package jp.noppy.lumamusic.data
 
+import android.net.Network
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -14,11 +15,11 @@ internal const val NavidromeOfflineFolder = "raffison:navidrome-offline"
 internal class NavidromeOfflineFiles(private val directory: File) {
     fun saved(uri: String): File? = file(uri).takeIf { it.isFile && it.length() > 0 }
 
-    suspend fun download(uri: String, request: NavidromeRequest, trackSize: Long = 0) {
+    suspend fun download(uri: String, request: NavidromeRequest, trackSize: Long = 0, network: Network? = null) {
         val destination = file(uri)
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create offline storage")
         val partial = File(directory, "${destination.name}.part")
-        val connection = request.open()
+        val connection = request.open(network)
         try {
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.outputStream.use { it.write(request.body) }

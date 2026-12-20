@@ -51,6 +51,7 @@ import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.data.isNavidrome
 import jp.noppy.lumamusic.playback.PlaybackUi
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val StatusIconContrast = 3.5f
 private data class StatusIconPatch(val bounds: Rect, val luminance: ArtworkLuminance)
@@ -581,27 +582,36 @@ private fun PlaybackModeButton(
 }
 
 @Composable fun LyricsPanel(vm: LumaViewModel, track: Track?, position: Long, modifier: Modifier = Modifier) {
-    val (text, lyricsLoadFailed) = rememberTrackLyrics(vm, track)
+    val (text, lyricsLoadFailed, lyricsLoading) = rememberTrackLyrics(vm, track)
     val lines = remember(text) { parseLrc(text) }
     Column(modifier.fillMaxWidth()) {
         TextButton({ track?.let { vm.openStudio(it, lyrics = true) } }, enabled = track != null) {
             Icon(Icons.Rounded.Edit, null)
             Text(stringResource(R.string.player_lyrics_edit))
         }
-        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(if (lyricsLoadFailed) R.string.player_lyrics_load_failed else R.string.player_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val message = when {
+                lyricsLoading -> R.string.player_lyrics_loading
+                lyricsLoadFailed -> R.string.player_lyrics_load_failed
+                else -> R.string.player_lyrics_empty
+            }
+            Text(stringResource(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         else SyncedLyricsList(lines, position, Modifier.weight(1f), seek = vm.playback::seek)
     }
 }
 
+internal data class TrackLyrics(val text: String = "", val failed: Boolean = false, val loading: Boolean = false)
+
 @Composable
-internal fun rememberTrackLyrics(vm: LumaViewModel, track: Track?): Pair<String, Boolean> = key(track?.uri) {
-    val state by produceState("" to false, track?.embeddedLyrics, track?.externalLyrics, track?.modified) {
+internal fun rememberTrackLyrics(vm: LumaViewModel, track: Track?): TrackLyrics = key(track?.uri) {
+    val state by produceState(TrackLyrics(loading = track != null), track?.embeddedLyrics, track?.externalLyrics, track?.modified) {
         if (track == null) {
-            value = "" to false
-        } else vm.library.dao.savedLyrics(track.uri).collect { saved ->
-            value = try { (saved ?: vm.library.lyrics(track)) to false }
+            value = TrackLyrics()
+        } else vm.library.dao.savedLyrics(track.uri).distinctUntilChanged().collect {
+            value = try { TrackLyrics(text = vm.library.lyrics(track)) }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { "" to true }
+            catch (_: Exception) { TrackLyrics(failed = true) }
         }
     }
     state

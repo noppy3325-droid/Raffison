@@ -1,8 +1,10 @@
 package jp.noppy.lumamusic.ui
 
 import android.Manifest
+import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.data.navidromeIsLocal
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 internal data class NavidromeStatus(val busy: Boolean = false, val message: String? = null, val failed: Boolean = false)
 
@@ -97,6 +101,7 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
                     enabled = enabled, destructive = true)
             }
         }
+        NavidromeDownloadSettings(vm, enabled && account?.address != null)
         CraftedInput(address, { address = it }, stringResource(R.string.navidrome_address), Modifier.fillMaxWidth(),
             enabled = enabled, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         CraftedInput(username, { username = it }, stringResource(R.string.navidrome_username), Modifier.fillMaxWidth(),
@@ -120,5 +125,35 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
         status.message?.let { message ->
             Text(message, color = if (status.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
+    }
+}
+
+@Composable
+private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean) {
+    val schedule by vm.navidromeDownloadSchedule.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val hour = schedule.minuteOfDay / 60
+    val minute = schedule.minuteOfDay % 60
+    val time = DateFormat.getTimeFormat(context).format(Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+    }.time)
+    CraftedSwitchRow(
+        stringResource(R.string.navidrome_auto_download), schedule.enabled,
+        enabled = canEnable || schedule.enabled,
+    ) { vm.configureNavidromeDownload(enabled = it) }
+    if (schedule.enabled) {
+        CraftedRow(
+            stringResource(R.string.navidrome_download_time), subtitle = time, icon = Icons.Rounded.Schedule,
+            onClick = {
+                TimePickerDialog(
+                    context, { _, selectedHour, selectedMinute ->
+                        vm.configureNavidromeDownload(minuteOfDay = selectedHour * 60 + selectedMinute)
+                    },
+                    hour, minute, DateFormat.is24HourFormat(context),
+                ).show()
+            },
+        )
+        CraftedNote(stringResource(R.string.navidrome_auto_download_note))
     }
 }

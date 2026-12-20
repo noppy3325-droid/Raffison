@@ -16,6 +16,9 @@
     <string name="navidrome_http_note">HTTPでの通信は暗号化されません。外部から接続する場合はHTTPSを使ってください。</string>
     <string name="navidrome_local_permission">端末の設定でRaffisonのローカルネットワークへのアクセスを許可してください。</string>
     <string name="navidrome_offline_category">保存済み</string>
+    <string name="navidrome_auto_download">Wi-Fiで自動保存</string>
+    <string name="navidrome_download_time">毎日の保存時刻</string>
+    <string name="navidrome_auto_download_note">指定時刻以降にWi-Fiへ接続すると、同期済みの未保存の曲を端末に保存します。端末の状態によって開始が遅れることがあります。</string>
     <string name="navidrome_offline_empty">端末に保存したNavidromeの曲がここに表示されます。</string>
     <string name="navidrome_offline_save">端末に保存</string>
     <string name="navidrome_offline_remove">端末の保存を削除</string>

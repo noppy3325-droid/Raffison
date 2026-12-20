@@ -75,13 +75,29 @@ internal class TagStudioStore(private val context: Context) {
 
     fun read(uri: Uri): TagSnapshot {
         val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
+        return withTagFile(uri, extension) { file, tag ->
+            TagSnapshot(editableFields.associateWith { tag?.getFirst(it).orEmpty() }, file.digest())
+        }
+    }
+
+    fun readLyrics(uri: Uri): String {
+        val extension = extension(uri) ?: resolver.query(
+            uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0)?.substringAfterLast('.', "")?.lowercase() else null
+        }?.takeIf { it in supportedExtensions }
+        return if (extension == null) "" else withTagFile(uri, extension) { _, tag ->
+            tag?.getFirst(FieldKey.LYRICS).orEmpty()
+        }
+    }
+
+    private fun <T> withTagFile(uri: Uri, extension: String, read: (File, Tag?) -> T): T {
         TagOptionSingleton.getInstance().isAndroid = true
         if (recovery(uri) != TagRecovery.NONE) throw TagStudioException(R.string.studio_tag_recovery_failed)
         val working = File.createTempFile("track-tags-", ".$extension", context.cacheDir)
         return try {
             copyFrom(uri, working)
-            val tag = readTagFile(working).tag
-            TagSnapshot(editableFields.associateWith { tag?.getFirst(it).orEmpty() }, working.digest())
+            read(working, readTagFile(working).tag)
         } finally { working.delete() }
     }
 

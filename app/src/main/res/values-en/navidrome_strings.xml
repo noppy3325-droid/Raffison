@@ -16,6 +16,9 @@
     <string name="navidrome_http_note">HTTP traffic is unencrypted. Use HTTPS when connecting from outside your local network.</string>
     <string name="navidrome_local_permission">Allow Raffison to access the local network in Android settings.</string>
     <string name="navidrome_offline_category">Downloaded</string>
+    <string name="navidrome_auto_download">Auto-download over Wi-Fi</string>
+    <string name="navidrome_download_time">Daily download time</string>
+    <string name="navidrome_auto_download_note">After the scheduled time, all synced songs that are missing from this device download when Wi-Fi is available. Android may delay the start.</string>
     <string name="navidrome_offline_empty">Navidrome tracks saved to this device appear here.</string>
     <string name="navidrome_offline_save">Save to device</string>
     <string name="navidrome_offline_remove">Remove download</string>

@@ -1,6 +1,7 @@
 package jp.noppy.lumamusic.data
 
 import android.content.Context
+import android.net.Network
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -119,17 +120,34 @@ internal class NavidromeLibrary(private val context: Context, private val databa
         }
     }
 
-    suspend fun saveOffline(track: Track) = withContext(Dispatchers.IO) {
+    suspend fun saveOffline(track: Track, network: Network? = null) = withContext(Dispatchers.IO) {
         require(track.isNavidrome)
         restoreOfflineIndex()
         offlineChanges.withLock {
             if (offlineFile(track.uri) == null) {
-                offlineFiles.download(track.uri, request(Uri.parse(track.uri), "download"), track.size)
+                offlineFiles.download(track.uri, request(Uri.parse(track.uri), "download"), track.size, network)
             }
             withContext(NonCancellable) {
                 dao.refs(listOf(TrackFolder(track.uri, NavidromeOfflineFolder)))
             }
         }
+    }
+
+    suspend fun saveMissingOffline(network: Network): Boolean = withContext(Dispatchers.IO) {
+        val folder = dao.folderList().firstOrNull { it.uri.isNavidromeUri } ?: return@withContext true
+        restoreOfflineIndex()
+        var allSaved = true
+        for (track in dao.tracksInFolder(folder.uri)) {
+            if (offlineFile(track.uri) != null) continue
+            try {
+                saveOffline(track, network)
+            } catch (_: IOException) {
+                allSaved = false
+            } catch (_: SecurityException) {
+                return@withContext false
+            }
+        }
+        allSaved
     }
 
     suspend fun removeOffline(track: Track) = withContext(Dispatchers.IO) {

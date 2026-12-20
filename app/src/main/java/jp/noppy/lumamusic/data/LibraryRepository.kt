@@ -14,6 +14,8 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
 import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.core.decodeLyricsFile
+import jp.noppy.lumamusic.core.lyricsFileStem
 import jp.noppy.lumamusic.core.readEmbeddedTags
 import jp.noppy.lumamusic.localizedText
 import jp.noppy.lumamusic.playback.PlaybackFileAccess
@@ -153,6 +155,7 @@ class LibraryRepository internal constructor(
                                 if (!visited.add(directory.toString())) continue
                                 queryCount++
                                 val lyrics = mutableMapOf<String, String>()
+                                val textLyrics = mutableMapOf<String, String>()
                                 val audioNames = mutableMapOf<String, String>()
                                 val batch = mutableListOf<Track>()
                                 val refs = mutableListOf<TrackFolder>()
@@ -176,8 +179,9 @@ class LibraryRepository internal constructor(
                                     val isAudio = !isDirectory && file.name.substringAfterLast('.', "").lowercase() in extensions
                                     filterTime.addAndGet(SystemClock.elapsedRealtime() - classification)
                                     if (isDirectory) { pending.add(Uri.parse(file.uri)); return@eachChild }
-                                    val stem = file.name.substringBeforeLast('.').lowercase()
+                                    val stem = lyricsFileStem(file.name)
                                     if (file.name.endsWith(".lrc", true)) lyrics[stem] = file.uri
+                                    if (file.name.endsWith(".txt", true)) textLyrics[stem] = file.uri
                                     if (!isAudio) return@eachChild
                                     audioNames[file.uri] = stem
                                     found.add(file.uri)
@@ -200,7 +204,10 @@ class LibraryRepository internal constructor(
                                 }
                                 publish()
                                 // Opaque SAF document IDs cannot be guessed from a .lrc filename.
-                                audioNames.forEach { (uri, stem) -> if (previous[uri]?.externalLyrics != lyrics[stem]) pendingLyrics[uri] = lyrics[stem] }
+                                audioNames.forEach { (uri, stem) ->
+                                    val sidecar = lyrics[stem] ?: textLyrics[stem]
+                                    if (previous[uri]?.externalLyrics != sidecar) pendingLyrics[uri] = sidecar
+                                }
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -390,11 +397,15 @@ class LibraryRepository internal constructor(
 
     internal suspend fun embeddedLyrics(track: Track): String = withContext(Dispatchers.IO) {
         if (track.isNavidrome) return@withContext ""
-        val detailed = ensureDetails(track.uri) ?: track
-        detailed.embeddedLyrics?.let { return@withContext it }
+        ensureDetails(track.uri)
         val uri = Uri.parse(track.uri)
-        if (tagStudio.extension(uri) == null) return@withContext ""
-        tagStudio.read(uri).values[org.jaudiotagger.tag.FieldKey.LYRICS].orEmpty()
+        lock(track.uri).withLock {
+            val latest = dao.track(track.uri) ?: track
+            latest.embeddedLyrics?.takeUnless(String::isBlank)?.let { return@withLock it }
+            val lyrics = tagStudio.readLyrics(uri)
+            if (lyrics.isNotBlank()) dao.cacheEmbeddedLyrics(latest.uri, latest.modified, latest.size, lyrics)
+            lyrics
+        }
     }
 
     internal suspend fun lyricsSidecarExists(track: Track): Boolean = withContext(Dispatchers.IO) {
@@ -564,9 +575,22 @@ class LibraryRepository internal constructor(
         return matched
     }
     suspend fun lyrics(track: Track): String = withContext(Dispatchers.IO) {
-        dao.userTrack(track.uri)?.lyrics?.let { return@withContext it }
-        val detailed = ensureDetails(track.uri) ?: track
-        detailed.externalLyrics?.let { context.contentResolver.openInputStream(Uri.parse(it))?.bufferedReader()?.use { reader -> reader.readText() } } ?: detailed.embeddedLyrics.orEmpty()
+        dao.userTrack(track.uri)?.lyrics?.takeUnless(String::isBlank)?.let { return@withContext it }
+        val current = dao.track(track.uri) ?: track
+        var sidecarFailure: Exception? = null
+        current.externalLyrics?.let { uri ->
+            try {
+                val text = requireNotNull(context.contentResolver.openInputStream(Uri.parse(uri))).use(::decodeLyricsFile)
+                if (text.isNotBlank()) return@withContext text
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                sidecarFailure = failure
+            }
+        }
+        val embedded = embeddedLyrics(current)
+        if (embedded.isBlank()) sidecarFailure?.let { throw it }
+        embedded
     }
     suspend fun createPlaylist(name: String) { if (name.isNotBlank()) dao.playlist(MusicPlaylist(name = name.trim())) }
     suspend fun addToPlaylist(id: Long, uri: String) = db.withTransaction { dao.entries(listOf(PlaylistEntry(id, UUID.randomUUID().toString(), uri, dao.nextPosition(id)))) }

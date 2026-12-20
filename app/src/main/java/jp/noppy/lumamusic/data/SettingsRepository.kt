@@ -15,6 +15,15 @@ import org.json.JSONObject
 
 private val Context.lumaPreferences by preferencesDataStore("luma")
 private val accentColorKey = stringPreferencesKey("accentColor")
+private val autoDownloadEnabledKey = booleanPreferencesKey("navidromeAutoDownload")
+private val autoDownloadTimeKey = intPreferencesKey("navidromeAutoDownloadTime")
+private val autoDownloadScheduleKey = stringPreferencesKey("navidromeAutoDownloadSchedule")
+
+internal data class NavidromeDownloadSchedule(
+    val enabled: Boolean = false,
+    val minuteOfDay: Int = 120,
+    val generation: String = "",
+)
 
 enum class AccentColor { SLATE_BLUE, EUCALYPTUS, BORDEAUX, SMOKY_PLUM, ANTIQUE_BRASS, ROSEWOOD }
 
@@ -46,6 +55,22 @@ data class PlaybackSnapshot(
 
 class SettingsRepository internal constructor(private val store: DataStore<StoredPreferences>) {
     constructor(context: Context) : this(context.lumaPreferences)
+
+    internal val navidromeDownloadSchedule = store.data.map { preferences ->
+        NavidromeDownloadSchedule(
+            enabled = preferences[autoDownloadEnabledKey] ?: false,
+            minuteOfDay = preferences[autoDownloadTimeKey]?.takeIf { it in 0 until 1440 } ?: 120,
+            generation = preferences[autoDownloadScheduleKey].orEmpty(),
+        )
+    }.distinctUntilChanged()
+
+    internal suspend fun saveNavidromeDownloadSchedule(schedule: NavidromeDownloadSchedule) {
+        store.edit {
+            it[autoDownloadEnabledKey] = schedule.enabled
+            it[autoDownloadTimeKey] = schedule.minuteOfDay
+            it[autoDownloadScheduleKey] = schedule.generation
+        }
+    }
 
     val preferences = store.data.map { p -> Preferences(
         mode = runCatching { OutputMode.valueOf(p[stringPreferencesKey("mode")] ?: "USB_HIGH_QUALITY") }.getOrDefault(OutputMode.STANDARD),

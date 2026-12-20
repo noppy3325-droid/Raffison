@@ -22,7 +22,8 @@
     <string name="player_play">再生</string>
     <string name="player_next">次の曲</string>
     <string name="player_lyrics_edit">歌詞を編集</string>
-    <string name="player_lyrics_empty">歌詞はまだありません。\nLRCファイルを曲と同じフォルダーに置くか、手動で追加できます。</string>
+    <string name="player_lyrics_empty">歌詞はまだありません。\n曲と同じ名前のLRC・TXTファイルを同じフォルダーに置くか、手動で追加できます。</string>
+    <string name="player_lyrics_loading">歌詞を読み込み中…</string>
     <string name="player_lyrics_lrc">歌詞 / LRC</string>
     <string name="player_lyrics_example">[00:12.50]歌詞\nまたは通常のテキスト</string>
     <string name="player_lyrics_save">保存</string>
