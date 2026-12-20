@@ -1,8 +1,11 @@
 package jp.noppy.lumamusic.data
 
 import android.net.Network
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import jp.noppy.lumamusic.core.LyricLine
+import jp.noppy.lumamusic.core.formatLyricTime
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -94,6 +97,24 @@ internal class NavidromeApi(private val server: NavidromeServer) {
         return tracks.values.toList()
     }
 
+    suspend fun lyrics(songId: String, artist: String, title: String): String {
+        val response = try {
+            json("getLyricsBySongId", "id" to songId)
+        } catch (failure: NavidromeApiException) {
+            if (failure.code != HttpURLConnection.HTTP_NOT_FOUND && failure.code != HttpURLConnection.HTTP_NOT_IMPLEMENTED) {
+                throw failure
+            }
+            currentCoroutineContext().ensureActive()
+            if (artist.isBlank() || title.isBlank()) return ""
+            return (json("getLyrics", "artist" to artist, "title" to title).get("lyrics") as? JsonObject)
+                ?.text("value").orEmpty()
+        }
+        val lyrics = (response.get("lyricsList") as? JsonObject)?.get("structuredLyrics") as? JsonArray
+        return lyrics?.firstNotNullOfOrNull { entry ->
+            entry.takeIf { it.isJsonObject }?.asJsonObject?.toLyricsText()
+        }.orEmpty()
+    }
+
     private fun json(method: String, vararg options: Pair<String, String>): JsonObject {
         val request = request(method, "f" to "json", *options)
         val connection = request.open()
@@ -144,3 +165,22 @@ private fun JsonObject.text(key: String): String? =
     get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf(String::isNotBlank)
 
 private fun JsonObject.number(key: String): Int? = text(key)?.toIntOrNull()
+
+private fun JsonObject.toLyricsText(): String? {
+    val synced = text("synced").toBoolean()
+    // OpenSubsonic defines a positive offset as displaying the lyrics earlier.
+    val offset = number("offset")?.toLong() ?: 0L
+    val lines = (get("line") as? JsonArray)?.mapNotNull { item ->
+        val line = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+        val value = line.get("value")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString ?: return@mapNotNull null
+        val time = line.number("start")?.takeIf { synced && it >= 0 }?.let { (it.toLong() - offset).coerceAtLeast(0L) }
+        LyricLine(time, value)
+    }.orEmpty()
+    if (lines.none { it.text.isNotBlank() }) return null
+    if (lines.any { it.timeMs == null && it.text.isNotBlank() }) return lines.joinToString("\n") { it.text }
+    return lines.filter { it.timeMs != null }.joinToString("\n") { line ->
+        val timestamp = "[${formatLyricTime(requireNotNull(line.timeMs))}]"
+        line.text.lineSequence().joinToString("\n") { timestamp + it }
+    }
+}

@@ -42,6 +42,7 @@ class LibraryRepository internal constructor(
     private val context: Context,
     private val db: LibraryDatabase,
     private val playbackFiles: PlaybackFileAccess = PlaybackFileAccess(),
+    private val navidrome: NavidromeLibrary = NavidromeLibrary(context, db),
 ) {
     val dao = db.library()
     val tracks = dao.tracks()
@@ -576,6 +577,12 @@ class LibraryRepository internal constructor(
     }
     suspend fun lyrics(track: Track): String = withContext(Dispatchers.IO) {
         dao.userTrack(track.uri)?.lyrics?.takeUnless(String::isBlank)?.let { return@withContext it }
+        if (track.isNavidrome) return@withContext lock(track.uri).withLock {
+            val current = dao.track(track.uri) ?: track
+            current.embeddedLyrics?.takeUnless(String::isBlank) ?: navidrome.lyrics(current).also { lyrics ->
+                if (lyrics.isNotBlank()) dao.cacheEmbeddedLyrics(current.uri, current.modified, current.size, lyrics)
+            }
+        }
         val current = dao.track(track.uri) ?: track
         var sidecarFailure: Exception? = null
         current.externalLyrics?.let { uri ->

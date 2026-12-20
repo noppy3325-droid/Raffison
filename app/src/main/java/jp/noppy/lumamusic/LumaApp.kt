@@ -19,8 +19,8 @@ class LumaApp : Application(), Configuration.Provider {
             .build()
     }
     internal val playbackFiles = PlaybackFileAccess()
-    val library by lazy { LibraryRepository(this, database, playbackFiles) }
     internal val navidrome by lazy { NavidromeLibrary(this, database) }
+    val library by lazy { LibraryRepository(this, database, playbackFiles, navidrome) }
     internal val navidromeAutoDownload by lazy { NavidromeAutoDownload(this, settings) }
     internal val navidromePlaybackCache by lazy { NavidromePlaybackCache(this, navidrome) }
     internal val studioSessions by lazy { StudioSessions(this) }

@@ -168,10 +168,19 @@ internal class NavidromeLibrary(private val context: Context, private val databa
         val source = if (uri.scheme == NavidromeScheme && path.size == 1) uri.host
             else if (uri.authority == NavidromeArtworkAuthority && path.size == 2) path.first()
             else null
-        val server = source?.takeIf { dao.hasFolder("$NavidromeScheme://$it") }?.let(credentials::read)
-            ?: throw IOException("Navidrome connection unavailable")
-        return NavidromeApi(server).request(endpoint, "id" to path.last(), *options)
+        return NavidromeApi(connectedServer(source)).request(endpoint, "id" to path.last(), *options)
     }
+
+    suspend fun lyrics(track: Track): String {
+        val uri = Uri.parse(track.uri)
+        require(uri.scheme == NavidromeScheme)
+        val id = uri.pathSegments.single()
+        return NavidromeApi(connectedServer(uri.host)).lyrics(id, track.artist, track.title)
+    }
+
+    private fun connectedServer(source: String?): NavidromeServer =
+        source?.takeIf { dao.hasFolder("$NavidromeScheme://$it") }?.let(credentials::read)
+            ?: throw IOException("Navidrome connection unavailable")
 
     private suspend fun sync(server: NavidromeServer, saveCredentials: Boolean): Int {
         val tracks = NavidromeApi(server).tracks()
