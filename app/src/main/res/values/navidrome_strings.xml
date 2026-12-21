@@ -18,7 +18,12 @@
     <string name="navidrome_offline_category">保存済み</string>
     <string name="navidrome_auto_download">Wi-Fiで自動保存</string>
     <string name="navidrome_download_time">毎日の保存時刻</string>
-    <string name="navidrome_auto_download_note">指定時刻以降にWi-Fiへ接続すると、同期済みの未保存の曲を端末に保存します。端末の状態によって開始が遅れることがあります。</string>
+    <string name="navidrome_auto_download_note">指定時刻以降のWi-Fi接続中に、同期済みの未保存曲を端末に保存します。端末の状態によって開始が遅れることがあります。</string>
+    <string name="navidrome_download_now">Wi-Fiで今すぐ保存</string>
+    <string name="navidrome_download_last_complete">前回の保存完了 %1$s %2$s</string>
+    <string name="navidrome_download_running">未保存の曲を保存中…</string>
+    <string name="navidrome_download_waiting">Wi-Fi接続と端末の実行許可を待っています。</string>
+    <string name="navidrome_download_retrying">保存できなかった曲を自動で再試行します。サーバーへの接続と端末の空き容量を確認してください。</string>
     <string name="navidrome_offline_empty">端末に保存したNavidromeの曲がここに表示されます。</string>
     <string name="navidrome_offline_save">端末に保存</string>
     <string name="navidrome_offline_remove">端末の保存を削除</string>

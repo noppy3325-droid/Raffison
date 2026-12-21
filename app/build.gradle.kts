@@ -6,8 +6,8 @@ android {
         applicationId = "jp.noppy.lumamusic"
         minSdk = 29
         targetSdk = 37
-        versionCode = 56
-        versionName = "3.0.3"
+        versionCode = 57
+        versionName = "3.0.4"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"noppy3325-droid/Raffison\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

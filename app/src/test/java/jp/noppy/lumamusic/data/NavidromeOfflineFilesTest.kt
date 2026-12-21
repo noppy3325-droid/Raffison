@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -58,6 +59,54 @@ class NavidromeOfflineFilesTest {
             assertThrows(IOException::class.java) { runBlocking { files.download(uri, request) } }
         }
         assertArrayEquals(audio, files.saved(uri)?.readBytes())
+    }
+
+    @Test
+    fun resumesAnInterruptedDownloadAfterReopeningTheLocalStore() = runBlocking {
+        val audio = byteArrayOf(1, 2, 3, 4, 5)
+        val folder = storage.newFolder()
+        val validator = "\"original-audio\""
+        var requestedRange: String? = null
+        var requestedValidator: String? = null
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/rest/download.view") { exchange ->
+            try {
+                exchange.requestBody.use { it.readBytes() }
+                exchange.responseHeaders.set("Content-Type", "audio/mpeg")
+                exchange.responseHeaders.set("ETag", validator)
+                if (exchange.requestHeaders.getFirst("Range") == null) {
+                    exchange.sendResponseHeaders(200, audio.size.toLong())
+                    exchange.responseBody.write(audio, 0, 2)
+                    exchange.responseBody.flush()
+                } else {
+                    requestedRange = exchange.requestHeaders.getFirst("Range")
+                    requestedValidator = exchange.requestHeaders.getFirst("If-Range")
+                    exchange.responseHeaders.set("Content-Range", "bytes 2-4/5")
+                    exchange.sendResponseHeaders(206, 3)
+                    exchange.responseBody.write(audio, 2, 3)
+                }
+            } finally {
+                exchange.close()
+            }
+        }
+        server.start()
+        try {
+            val account = NavidromeServer("http://127.0.0.1:${server.address.port}", "test", "password")
+            val request = NavidromeApi(account).request("download", "id" to "song")
+            val failure = runCatching { NavidromeOfflineFiles(folder).download(uri, request) }.exceptionOrNull()
+            assertEquals(true, failure is IOException)
+            assertArrayEquals(audio.copyOf(2), folder.listFiles().orEmpty().singleOrNull { it.extension == "part" }?.readBytes())
+            val reopened = NavidromeOfflineFiles(folder)
+            reopened.recover()
+            assertNull(reopened.saved(uri))
+            val resumed = runCatching { reopened.download(uri, request) }
+            assertEquals("bytes=2-", requestedRange)
+            assertEquals(validator, requestedValidator)
+            resumed.getOrThrow()
+            assertArrayEquals(audio, reopened.saved(uri)?.readBytes())
+        } finally {
+            server.stop(0)
+        }
     }
 
     private fun withResponse(type: String, body: ByteArray, declared: Int = body.size, verify: (NavidromeRequest) -> Unit) {

@@ -19,6 +19,11 @@
     <string name="navidrome_auto_download">Auto-download over Wi-Fi</string>
     <string name="navidrome_download_time">Daily download time</string>
     <string name="navidrome_auto_download_note">After the scheduled time, all synced songs that are missing from this device download when Wi-Fi is available. Android may delay the start.</string>
+    <string name="navidrome_download_now">Download now over Wi-Fi</string>
+    <string name="navidrome_download_last_complete">Last completed %1$s %2$s</string>
+    <string name="navidrome_download_running">Downloading missing songs…</string>
+    <string name="navidrome_download_waiting">Waiting for Wi-Fi and Android to start the download.</string>
+    <string name="navidrome_download_retrying">Raffison will retry songs it couldn’t save. Check the server connection and available storage.</string>
     <string name="navidrome_offline_empty">Navidrome tracks saved to this device appear here.</string>
     <string name="navidrome_offline_save">Save to device</string>
     <string name="navidrome_offline_remove">Remove download</string>

@@ -50,6 +50,7 @@ class AurioActivity : ComponentActivity() {
         super.onResume()
         if (::standby.isInitialized) standby.foreground(true)
         model.refreshIfStale()
+        model.restoreNavidromeDownload()
         model.updates.foreground()
     }
     override fun onPause() {

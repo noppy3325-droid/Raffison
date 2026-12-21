@@ -117,9 +117,13 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     internal val navidromeAccount = app.navidrome.account.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     internal val navidromeDownloadSchedule = settings.navidromeDownloadSchedule
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NavidromeDownloadSchedule())
+    internal val navidromeDownloadRunning = app.navidromeAutoDownload.running
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     internal fun configureNavidromeDownload(enabled: Boolean? = null, minuteOfDay: Int? = null) =
         action { app.navidromeAutoDownload.configure(enabled, minuteOfDay) }
+    internal fun restoreNavidromeDownload() = action { app.navidromeAutoDownload.restore() }
+    internal fun startNavidromeDownload() = action { app.navidromeAutoDownload.startNow() }
     internal val navidromeOfflineTracks = app.navidrome.offlineTrackIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     private val offlineOperations = MutableStateFlow<Set<String>>(emptySet())
@@ -189,7 +193,6 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     internal fun notifyStudio(message: String) { feedbackEvents.trySend(message) }
     init {
         rescan(false)
-        action { app.navidromeAutoDownload.restore() }
         viewModelScope.launch {
             playback.state.map { it.mediaId }.distinctUntilChanged().filterNotNull().collect { uri ->
                 action { library.ensureDetails(uri) }

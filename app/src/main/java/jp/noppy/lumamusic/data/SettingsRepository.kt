@@ -18,11 +18,17 @@ private val accentColorKey = stringPreferencesKey("accentColor")
 private val autoDownloadEnabledKey = booleanPreferencesKey("navidromeAutoDownload")
 private val autoDownloadTimeKey = intPreferencesKey("navidromeAutoDownloadTime")
 private val autoDownloadScheduleKey = stringPreferencesKey("navidromeAutoDownloadSchedule")
+private val autoDownloadDueKey = longPreferencesKey("navidromeAutoDownloadDue")
+private val autoDownloadCompletedKey = longPreferencesKey("navidromeAutoDownloadCompleted")
+private val autoDownloadRetryingKey = booleanPreferencesKey("navidromeAutoDownloadRetrying")
 
 internal data class NavidromeDownloadSchedule(
     val enabled: Boolean = false,
     val minuteOfDay: Int = 120,
     val generation: String = "",
+    val dueAtMillis: Long = 0,
+    val lastCompletedMillis: Long = 0,
+    val retrying: Boolean = false,
 )
 
 enum class AccentColor { SLATE_BLUE, EUCALYPTUS, BORDEAUX, SMOKY_PLUM, ANTIQUE_BRASS, ROSEWOOD }
@@ -61,6 +67,9 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
             enabled = preferences[autoDownloadEnabledKey] ?: false,
             minuteOfDay = preferences[autoDownloadTimeKey]?.takeIf { it in 0 until 1440 } ?: 120,
             generation = preferences[autoDownloadScheduleKey].orEmpty(),
+            dueAtMillis = preferences[autoDownloadDueKey] ?: 0,
+            lastCompletedMillis = preferences[autoDownloadCompletedKey] ?: 0,
+            retrying = preferences[autoDownloadRetryingKey] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -69,6 +78,9 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
             it[autoDownloadEnabledKey] = schedule.enabled
             it[autoDownloadTimeKey] = schedule.minuteOfDay
             it[autoDownloadScheduleKey] = schedule.generation
+            it[autoDownloadDueKey] = schedule.dueAtMillis
+            it[autoDownloadCompletedKey] = schedule.lastCompletedMillis
+            it[autoDownloadRetryingKey] = schedule.retrying
         }
     }
 

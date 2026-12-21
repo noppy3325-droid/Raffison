@@ -134,7 +134,7 @@ internal class NavidromeLibrary(private val context: Context, private val databa
     }
 
     suspend fun saveMissingOffline(network: Network): Boolean = withContext(Dispatchers.IO) {
-        val folder = dao.folderList().firstOrNull { it.uri.isNavidromeUri } ?: return@withContext true
+        val folder = dao.folderList().firstOrNull { it.uri.isNavidromeUri } ?: return@withContext false
         restoreOfflineIndex()
         var allSaved = true
         for (track in dao.tracksInFolder(folder.uri)) {

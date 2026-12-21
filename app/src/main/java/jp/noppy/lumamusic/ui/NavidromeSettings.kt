@@ -34,6 +34,7 @@ import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.data.navidromeIsLocal
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Date
 
 internal data class NavidromeStatus(val busy: Boolean = false, val message: String? = null, val failed: Boolean = false)
 
@@ -101,7 +102,10 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
                     enabled = enabled, destructive = true)
             }
         }
-        NavidromeDownloadSettings(vm, enabled && account?.address != null)
+        val server = account?.address
+        NavidromeDownloadSettings(vm, enabled && server != null) {
+            server?.let { withNetworkPermission(it, vm::startNavidromeDownload) }
+        }
         CraftedInput(address, { address = it }, stringResource(R.string.navidrome_address), Modifier.fillMaxWidth(),
             enabled = enabled, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         CraftedInput(username, { username = it }, stringResource(R.string.navidrome_username), Modifier.fillMaxWidth(),
@@ -129,8 +133,9 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
 }
 
 @Composable
-private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean) {
+private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean, onStart: () -> Unit) {
     val schedule by vm.navidromeDownloadSchedule.collectAsStateWithLifecycle()
+    val running by vm.navidromeDownloadRunning.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val hour = schedule.minuteOfDay / 60
     val minute = schedule.minuteOfDay % 60
@@ -154,6 +159,20 @@ private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean) {
                 ).show()
             },
         )
+        if (schedule.lastCompletedMillis > 0) {
+            val completed = Date(schedule.lastCompletedMillis)
+            val day = DateFormat.getDateFormat(context).format(completed)
+            val clock = DateFormat.getTimeFormat(context).format(completed)
+            CraftedNote(stringResource(R.string.navidrome_download_last_complete, day, clock))
+        }
+        val state = when {
+            running -> R.string.navidrome_download_running
+            schedule.retrying -> R.string.navidrome_download_retrying
+            schedule.dueAtMillis in 1..System.currentTimeMillis() -> R.string.navidrome_download_waiting
+            else -> null
+        }
+        state?.let { CraftedNote(stringResource(it)) }
+        CraftedButton(stringResource(R.string.navidrome_download_now), onStart, enabled = canEnable && !running)
         CraftedNote(stringResource(R.string.navidrome_auto_download_note))
     }
 }
