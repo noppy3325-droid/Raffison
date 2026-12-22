@@ -126,6 +126,8 @@ interface LibraryDao {
     suspend fun navidromeTrackIds(): List<String>
     @Query("SELECT EXISTS(SELECT 1 FROM track_folders WHERE trackUri=:track AND folderUri=:folder)")
     suspend fun hasTrackFolder(track: String, folder: String): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM track_folders f JOIN tracks t ON f.trackUri=t.uri WHERE f.folderUri=:folder AND t.artwork=:artwork)")
+    suspend fun hasSavedArtwork(folder: String, artwork: String): Boolean
     @Query("DELETE FROM track_folders WHERE folderUri=:folder AND trackUri=:track") suspend fun removeRef(folder: String, track: String)
     @Query("UPDATE tracks SET externalLyrics=:lyrics WHERE uri=:uri") suspend fun externalLyrics(uri: String, lyrics: String?)
     @Query("UPDATE tracks SET embeddedLyrics=:lyrics WHERE uri=:uri AND modified=:modified AND size=:size")

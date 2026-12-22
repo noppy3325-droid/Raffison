@@ -62,6 +62,32 @@ class NavidromeOfflineFilesTest {
     }
 
     @Test
+    fun keepsCoverArtAcrossInstances() {
+        val artwork = "content://jp.noppy.lumamusic.navidrome/test/cover"
+        val image = byteArrayOf(-1, -40, -1, -39)
+        val folder = storage.newFolder()
+        withResponse("image/jpeg", image) { request ->
+            runBlocking { NavidromeOfflineFiles(folder).downloadArtwork(artwork, request) }
+        }
+        assertArrayEquals(image, NavidromeOfflineFiles(folder).saved(artwork)?.readBytes())
+    }
+
+    @Test
+    fun doesNotSaveSubsonicErrorsOrTruncatedImagesAsCoverArt() {
+        val artwork = "content://jp.noppy.lumamusic.navidrome/test/cover"
+        val files = NavidromeOfflineFiles(storage.newFolder())
+        val missing = """{"subsonic-response":{"status":"failed","error":{"code":70}}}"""
+        withResponse("application/json", missing.toByteArray()) { request ->
+            runBlocking { files.downloadArtwork(artwork, request) }
+        }
+        assertNull(files.saved(artwork))
+        withResponse("image/jpeg", byteArrayOf(1, 2), declared = 50) { request ->
+            assertThrows(IOException::class.java) { runBlocking { files.downloadArtwork(artwork, request) } }
+        }
+        assertNull(files.saved(artwork))
+    }
+
+    @Test
     fun resumesAnInterruptedDownloadAfterReopeningTheLocalStore() = runBlocking {
         val audio = byteArrayOf(1, 2, 3, 4, 5)
         val folder = storage.newFolder()

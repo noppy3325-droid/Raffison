@@ -30,13 +30,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal data class NavidromeAccount(val source: String, val address: String?, val username: String?)
+internal data class NavidromeSaveProgress(val total: Int, val processed: Int = 0, val failed: Int = 0)
 
 internal class NavidromeLibrary(private val context: Context, private val database: LibraryDatabase) {
     private val dao = database.library()
     private val credentials = NavidromeCredentials(context)
     private val changes = Mutex()
     private val offlineChanges = Mutex()
+    private val batches = Mutex()
     private val offlineFiles = NavidromeOfflineFiles(File(context.filesDir, "navidrome-offline"))
+    private val offlineArt = NavidromeOfflineFiles(File(context.filesDir, "navidrome-offline-artwork"))
     @Volatile private var offlineIndexReady = false
     val offlineTrackIds = flow {
         restoreOfflineIndex()
@@ -91,6 +94,7 @@ internal class NavidromeLibrary(private val context: Context, private val databa
     }
 
     fun offlineFile(uri: String): File? = offlineFiles.saved(uri)
+    fun offlineArtwork(uri: Uri): File? = offlineArt.saved(uri.toString())
 
     fun audioCacheKey(uri: Uri): String {
         val source = uri.host ?: throw IOException("Navidrome track is unavailable")
@@ -105,6 +109,7 @@ internal class NavidromeLibrary(private val context: Context, private val databa
             offlineChanges.withLock {
                 if (offlineIndexReady) return@withLock
                 val fileCount = offlineFiles.recover()
+                offlineArt.recover()
                 val indexed = dao.trackIdsForFolder(NavidromeOfflineFolder).first().toSet()
                 val missing = indexed.filter { offlineFile(it) == null }
                 // A process can stop between the filesystem update and the Room commit.
@@ -130,24 +135,35 @@ internal class NavidromeLibrary(private val context: Context, private val databa
             withContext(NonCancellable) {
                 dao.refs(listOf(TrackFolder(track.uri, NavidromeOfflineFolder)))
             }
+            val artwork = track.artwork
+            if (artwork != null && offlineArt.saved(artwork) == null) {
+                val request = request(Uri.parse(artwork), "getCoverArt", "size" to NavidromeCoverSize, "f" to "json")
+                offlineArt.downloadArtwork(artwork, request, network)
+            }
         }
     }
 
-    suspend fun saveMissingOffline(network: Network): Boolean = withContext(Dispatchers.IO) {
-        val folder = dao.folderList().firstOrNull { it.uri.isNavidromeUri } ?: return@withContext false
+    suspend fun saveMissingOffline(
+        network: Network? = null, onProgress: (NavidromeSaveProgress) -> Unit = {},
+    ): NavidromeSaveProgress = withContext(Dispatchers.IO) {
         restoreOfflineIndex()
-        var allSaved = true
-        for (track in dao.tracksInFolder(folder.uri)) {
-            if (offlineFile(track.uri) != null) continue
-            try {
-                saveOffline(track, network)
-            } catch (_: IOException) {
-                allSaved = false
-            } catch (_: SecurityException) {
-                return@withContext false
+        batches.withLock {
+            val folder = dao.folderList().firstOrNull { it.uri.isNavidromeUri }
+                ?: throw IOException(context.localizedText(R.string.navidrome_sign_in_again))
+            val tracks = dao.tracksInFolder(folder.uri)
+            var progress = NavidromeSaveProgress(tracks.size).also(onProgress)
+            for (track in tracks) {
+                if (offlineFile(track.uri) == null || track.artwork?.let { offlineArt.saved(it) == null } == true) {
+                    try {
+                        saveOffline(track, network)
+                    } catch (_: IOException) {
+                        progress = progress.copy(failed = progress.failed + 1)
+                    }
+                }
+                progress = progress.copy(processed = progress.processed + 1).also(onProgress)
             }
+            progress
         }
-        allSaved
     }
 
     suspend fun removeOffline(track: Track) = withContext(Dispatchers.IO) {
@@ -158,6 +174,9 @@ internal class NavidromeLibrary(private val context: Context, private val databa
                 database.withTransaction {
                     dao.removeRef(NavidromeOfflineFolder, track.uri)
                     offlineFiles.remove(track.uri)
+                }
+                track.artwork?.let { artwork ->
+                    if (!dao.hasSavedArtwork(NavidromeOfflineFolder, artwork)) offlineArt.remove(artwork)
                 }
             }
         }

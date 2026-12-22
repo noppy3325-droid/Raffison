@@ -31,12 +31,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.data.NavidromeSaveProgress
 import jp.noppy.lumamusic.data.navidromeIsLocal
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
 
-internal data class NavidromeStatus(val busy: Boolean = false, val message: String? = null, val failed: Boolean = false)
+internal data class NavidromeStatus(
+    val busy: Boolean = false,
+    val message: String? = null,
+    val failed: Boolean = false,
+    val saving: Boolean = false,
+    val progress: NavidromeSaveProgress? = null,
+)
 
 @Composable
 internal fun NavidromeSettings(vm: LumaViewModel) {
@@ -103,8 +110,24 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
             }
         }
         val server = account?.address
-        NavidromeDownloadSettings(vm, enabled && server != null) {
-            server?.let { withNetworkPermission(it, vm::startNavidromeDownload) }
+        NavidromeDownloadSettings(
+            vm, enabled, connected = server != null,
+            onStart = { server?.let { withNetworkPermission(it, vm::startNavidromeDownload) } },
+            onEnable = { server?.let { withNetworkPermission(it) { vm.configureNavidromeDownload(enabled = true) } } },
+        )
+        when {
+            status.saving -> {
+                val progress = status.progress
+                Text(if (progress == null) stringResource(R.string.navidrome_download_running) else
+                    stringResource(R.string.navidrome_download_progress, progress.processed, progress.total))
+            }
+            status.busy || checkingPermission -> Text(stringResource(R.string.navidrome_syncing))
+        }
+        if (permissionDenied) {
+            Text(stringResource(R.string.navidrome_local_permission), color = MaterialTheme.colorScheme.error)
+        }
+        status.message?.let { message ->
+            Text(message, color = if (status.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
         CraftedInput(address, { address = it }, stringResource(R.string.navidrome_address), Modifier.fillMaxWidth(),
             enabled = enabled, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -122,18 +145,13 @@ internal fun NavidromeSettings(vm: LumaViewModel) {
         if (address.trimStart().startsWith("http://", ignoreCase = true)) {
             CraftedNote(stringResource(R.string.navidrome_http_note))
         }
-        if (status.busy || checkingPermission) Text(stringResource(R.string.navidrome_syncing))
-        if (permissionDenied) {
-            Text(stringResource(R.string.navidrome_local_permission), color = MaterialTheme.colorScheme.error)
-        }
-        status.message?.let { message ->
-            Text(message, color = if (status.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        }
     }
 }
 
 @Composable
-private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean, onStart: () -> Unit) {
+private fun NavidromeDownloadSettings(
+    vm: LumaViewModel, enabled: Boolean, connected: Boolean, onStart: () -> Unit, onEnable: () -> Unit,
+) {
     val schedule by vm.navidromeDownloadSchedule.collectAsStateWithLifecycle()
     val running by vm.navidromeDownloadRunning.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -143,10 +161,16 @@ private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean, onS
         set(Calendar.HOUR_OF_DAY, hour)
         set(Calendar.MINUTE, minute)
     }.time)
+    if (connected) {
+        CraftedButton(stringResource(R.string.navidrome_download_now), onStart, enabled = enabled && !running)
+        CraftedNote(stringResource(R.string.navidrome_download_now_note))
+    }
     CraftedSwitchRow(
         stringResource(R.string.navidrome_auto_download), schedule.enabled,
-        enabled = canEnable || schedule.enabled,
-    ) { vm.configureNavidromeDownload(enabled = it) }
+        enabled = enabled && (connected || schedule.enabled),
+    ) {
+        if (it) onEnable() else vm.configureNavidromeDownload(enabled = false)
+    }
     if (schedule.enabled) {
         CraftedRow(
             stringResource(R.string.navidrome_download_time), subtitle = time, icon = Icons.Rounded.Schedule,
@@ -159,20 +183,19 @@ private fun NavidromeDownloadSettings(vm: LumaViewModel, canEnable: Boolean, onS
                 ).show()
             },
         )
-        if (schedule.lastCompletedMillis > 0) {
-            val completed = Date(schedule.lastCompletedMillis)
-            val day = DateFormat.getDateFormat(context).format(completed)
-            val clock = DateFormat.getTimeFormat(context).format(completed)
-            CraftedNote(stringResource(R.string.navidrome_download_last_complete, day, clock))
-        }
         val state = when {
             running -> R.string.navidrome_download_running
             schedule.retrying -> R.string.navidrome_download_retrying
-            schedule.dueAtMillis in 1..System.currentTimeMillis() -> R.string.navidrome_download_waiting
+            connected && schedule.dueAtMillis in 1..System.currentTimeMillis() -> R.string.navidrome_download_waiting
             else -> null
         }
         state?.let { CraftedNote(stringResource(it)) }
-        CraftedButton(stringResource(R.string.navidrome_download_now), onStart, enabled = canEnable && !running)
         CraftedNote(stringResource(R.string.navidrome_auto_download_note))
+    }
+    if (schedule.lastCompletedMillis > 0) {
+        val completed = Date(schedule.lastCompletedMillis)
+        val day = DateFormat.getDateFormat(context).format(completed)
+        val clock = DateFormat.getTimeFormat(context).format(completed)
+        CraftedNote(stringResource(R.string.navidrome_download_last_complete, day, clock))
     }
 }

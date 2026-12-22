@@ -15,6 +15,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import jp.noppy.lumamusic.data.NavidromeLibrary
+import jp.noppy.lumamusic.data.NavidromeCoverSize
 import jp.noppy.lumamusic.data.NavidromeScheme
 import java.io.File
 import java.io.IOException
@@ -39,7 +40,7 @@ internal class NavidromePlaybackCache(context: Context, private val library: Nav
         }
     }
     private val audioSource by lazy { cached(upstream("stream", "format" to "raw")) }
-    private val artworkSource by lazy { cached(upstream("getCoverArt", "size" to "768"), blockOnCache = true) }
+    private val artworkSource by lazy { cached(upstream("getCoverArt", "size" to NavidromeCoverSize), blockOnCache = true) }
 
     fun audioFactory(local: DataSource.Factory): DataSource.Factory = DataSource.Factory {
         object : DataSource {
@@ -94,6 +95,10 @@ internal class NavidromePlaybackCache(context: Context, private val library: Nav
     }
 
     fun copyArtwork(uri: Uri, destination: OutputStream) {
+        library.offlineArtwork(uri)?.let { saved ->
+            saved.inputStream().use { it.copyTo(destination) }
+            return
+        }
         DataSourceInputStream(artworkSource.createDataSource(), DataSpec(uri)).use { it.copyTo(destination) }
     }
 

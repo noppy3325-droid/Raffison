@@ -123,7 +123,16 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     internal fun configureNavidromeDownload(enabled: Boolean? = null, minuteOfDay: Int? = null) =
         action { app.navidromeAutoDownload.configure(enabled, minuteOfDay) }
     internal fun restoreNavidromeDownload() = action { app.navidromeAutoDownload.restore() }
-    internal fun startNavidromeDownload() = action { app.navidromeAutoDownload.startNow() }
+    internal fun startNavidromeDownload() = navidromeAction(saving = true) {
+        val progress = app.navidrome.saveMissingOffline { progress ->
+            mutableNavidromeStatus.update { it.copy(progress = progress) }
+        }
+        if (progress.failed > 0) {
+            throw java.io.IOException(app.localizedText(R.string.navidrome_download_partial, progress.failed, progress.total))
+        }
+        app.navidromeAutoDownload.recordManualCompletion()
+        app.localizedText(R.string.navidrome_download_complete, progress.total)
+    }
     internal val navidromeOfflineTracks = app.navidrome.offlineTrackIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     private val offlineOperations = MutableStateFlow<Set<String>>(emptySet())
@@ -165,9 +174,9 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         app.localizedText(R.string.navidrome_disconnected)
     }
 
-    private fun navidromeAction(block: suspend () -> String) {
+    private fun navidromeAction(saving: Boolean = false, block: suspend () -> String) {
         if (mutableNavidromeStatus.value.busy) return
-        mutableNavidromeStatus.value = NavidromeStatus(busy = true)
+        mutableNavidromeStatus.value = NavidromeStatus(busy = true, saving = saving)
         viewModelScope.launch {
             try {
                 mutableNavidromeStatus.value = NavidromeStatus(message = block())

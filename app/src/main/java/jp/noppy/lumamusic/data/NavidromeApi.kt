@@ -21,6 +21,7 @@ import java.util.UUID
 
 internal const val NavidromeScheme = "navidrome"
 internal const val NavidromeArtworkAuthority = "jp.noppy.lumamusic.navidrome"
+internal const val NavidromeCoverSize = "768"
 internal val String.isNavidromeUri get() = startsWith("$NavidromeScheme://")
 internal val Track.isNavidrome get() = uri.isNavidromeUri
 

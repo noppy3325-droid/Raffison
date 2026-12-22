@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
@@ -23,8 +24,14 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import androidx.work.workDataOf
 import jp.noppy.lumamusic.LumaApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -39,10 +46,17 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val LegacyDownloadTag = "navidrome-auto-download"
-private const val DownloadTag = "navidrome-nightly"
-private const val TransferTag = "navidrome-nightly-transfer"
+private const val PreviousDownloadTag = "navidrome-nightly"
+private const val DownloadTag = "navidrome-nightly-v2"
+private const val TransferTag = "navidrome-nightly-transfer-v2"
 private const val GenerationKey = "generation"
 private const val ScheduledAtKey = "scheduled-at"
+
+private fun wifiRequest() = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+
+private fun NetworkCapabilities?.usesWifiOnly() = this != null &&
+    hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
 internal fun nextNavidromeDownload(now: ZonedDateTime, minuteOfDay: Int): ZonedDateTime {
     val time = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
@@ -59,6 +73,7 @@ internal fun pendingNavidromeDownload(now: ZonedDateTime, minuteOfDay: Int, dueA
 
 internal class NavidromeAutoDownload(private val context: Context, private val settings: SettingsRepository) {
     private val changes = Mutex()
+    private var retiredPreviousWork = false
     private val work get() = WorkManager.getInstance(context)
     private val alarms get() = context.getSystemService(AlarmManager::class.java)
     private val alarmIntent get() = PendingIntent.getBroadcast(
@@ -75,7 +90,11 @@ internal class NavidromeAutoDownload(private val context: Context, private val s
             dueAtMillis = pendingNavidromeDownload(ZonedDateTime.now(), saved.minuteOfDay, 0).toEpochMilli(),
         ).also { settings.saveNavidromeDownloadSchedule(it) }
         scheduleWork(schedule)
-        if (saved.dueAtMillis == 0L) work.cancelAllWorkByTag(LegacyDownloadTag).await()
+        if (!retiredPreviousWork) {
+            work.cancelAllWorkByTag(PreviousDownloadTag).await()
+            work.cancelAllWorkByTag(LegacyDownloadTag).await()
+            retiredPreviousWork = true
+        }
     }
 
     suspend fun configure(enabled: Boolean? = null, minuteOfDay: Int? = null) = changes.withLock {
@@ -91,23 +110,24 @@ internal class NavidromeAutoDownload(private val context: Context, private val s
         settings.saveNavidromeDownloadSchedule(schedule)
         alarms.cancel(alarmIntent)
         work.cancelAllWorkByTag(DownloadTag).await()
+        work.cancelAllWorkByTag(PreviousDownloadTag).await()
         work.cancelAllWorkByTag(LegacyDownloadTag).await()
         if (schedule.enabled) scheduleWork(schedule)
     }
 
-    suspend fun startNow() = changes.withLock {
-        val previous = settings.navidromeDownloadSchedule.first()
-        if (!previous.enabled) return@withLock
-        val now = System.currentTimeMillis()
-        val schedule = if (previous.dueAtMillis in 1..now) previous else previous.copy(dueAtMillis = now)
-        if (schedule != previous) {
-            settings.saveNavidromeDownloadSchedule(schedule)
-            work.cancelUniqueWork(previous.workName("wake")).await()
-        }
-        val name = schedule.workName("transfer")
-        if (work.getWorkInfosForUniqueWorkFlow(name).first().none { it.state == WorkInfo.State.RUNNING }) {
-            enqueueTransfer(schedule, ExistingWorkPolicy.REPLACE)
-        }
+    suspend fun recordManualCompletion() = changes.withLock {
+        val schedule = settings.navidromeDownloadSchedule.first()
+        val now = ZonedDateTime.now()
+        val completedAt = now.toInstant().toEpochMilli()
+        val overdue = schedule.enabled && schedule.dueAtMillis <= completedAt
+        val next = schedule.copy(
+            dueAtMillis = if (overdue) nextNavidromeDownload(now, schedule.minuteOfDay).toInstant().toEpochMilli()
+                else schedule.dueAtMillis,
+            lastCompletedMillis = completedAt,
+            retrying = false,
+        )
+        settings.saveNavidromeDownloadSchedule(next)
+        if (overdue) scheduleWork(next)
     }
 
     suspend fun finish(generation: String, scheduledAt: Long, complete: Boolean) = changes.withLock {
@@ -131,7 +151,7 @@ internal class NavidromeAutoDownload(private val context: Context, private val s
     private suspend fun scheduleWork(schedule: NavidromeDownloadSchedule) {
         val delay = schedule.dueAtMillis - System.currentTimeMillis()
         if (delay <= 0) {
-            enqueueTransfer(schedule, ExistingWorkPolicy.KEEP)
+            enqueueTransfer(schedule)
             return
         }
         // WorkManager's delayed trigger also persists across reboots and can recover a missed alarm.
@@ -143,12 +163,11 @@ internal class NavidromeAutoDownload(private val context: Context, private val s
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, schedule.dueAtMillis, alarmIntent)
     }
 
-    private suspend fun enqueueTransfer(schedule: NavidromeDownloadSchedule, policy: ExistingWorkPolicy) {
-        val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+    private suspend fun enqueueTransfer(schedule: NavidromeDownloadSchedule) {
         val request = OneTimeWorkRequestBuilder<NavidromeDownloadWorker>()
             .addTag(DownloadTag)
             .addTag(TransferTag)
-            .setConstraints(Constraints.Builder().setRequiredNetworkRequest(wifi, NetworkType.CONNECTED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkRequest(wifiRequest(), NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
             .setInputData(workDataOf(GenerationKey to schedule.generation, ScheduledAtKey to schedule.dueAtMillis))
             .apply {
@@ -156,7 +175,7 @@ internal class NavidromeAutoDownload(private val context: Context, private val s
                     setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 }
             }.build()
-        work.enqueueUniqueWork(schedule.workName("transfer"), policy, request).await()
+        work.enqueueUniqueWork(schedule.workName("transfer"), ExistingWorkPolicy.KEEP, request).await()
     }
 }
 
@@ -198,19 +217,52 @@ internal class NavidromeDownloadWorker(context: Context, params: WorkerParameter
             return Result.success()
         }
         val connections = app.getSystemService(ConnectivityManager::class.java)
-        // Bind the request to Wi-Fi so a network switch cannot move a download onto mobile data.
-        val wifi = sequenceOf(network, connections.activeNetwork).filterNotNull().firstOrNull { candidate ->
-            val caps = connections.getNetworkCapabilities(candidate)
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        val active = connections.activeNetwork
+        val activeCaps = active?.let(connections::getNetworkCapabilities)
+        // Keep the configured VPN route. A VPN with both transports could use mobile data.
+        val candidates = if (activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+            sequenceOf(active) else sequenceOf(network, active)
+        val wifi = candidates.filterNotNull().firstOrNull { candidate ->
+            connections.getNetworkCapabilities(candidate).usesWifiOnly()
         } ?: return Result.retry()
 
         val complete = try {
-            withTimeoutOrNull(TimeUnit.MINUTES.toMillis(7)) { app.navidrome.saveMissingOffline(wifi) } == true
+            downloadOnWifi(app, connections, wifi)
         } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
             false
         }
         app.navidromeAutoDownload.finish(generation, scheduledAt, complete)
         return if (complete) Result.success() else Result.retry()
+    }
+
+    private suspend fun downloadOnWifi(app: LumaApp, connections: ConnectivityManager, wifi: Network): Boolean = coroutineScope {
+        val transfer = async(start = CoroutineStart.LAZY) { app.navidrome.saveMissingOffline(wifi).failed == 0 }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                if (network == wifi) transfer.cancel()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (network == wifi && !caps.usesWifiOnly()) transfer.cancel()
+            }
+        }
+        try {
+            connections.registerNetworkCallback(wifiRequest(), callback)
+        } catch (failure: Exception) {
+            transfer.cancel()
+            throw failure
+        }
+        try {
+            if (!connections.getNetworkCapabilities(wifi).usesWifiOnly()) return@coroutineScope false
+            withTimeoutOrNull(TimeUnit.MINUTES.toMillis(7)) { transfer.await() } == true
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            false
+        } finally {
+            transfer.cancel()
+            connections.unregisterNetworkCallback(callback)
+        }
     }
 }
