@@ -1,0 +1,11 @@
+<resources>
+    <string name="lyrics_timing">表示タイミング</string>
+    <string name="lyrics_timing_short">歌詞のタイミングを調整</string>
+    <string name="lyrics_timing_early">早める</string>
+    <string name="lyrics_timing_late">遅らせる</string>
+    <string name="lyrics_timing_ms">調整幅（ミリ秒）</string>
+    <string name="lyrics_timing_reset">0に戻す</string>
+    <string name="lyrics_timing_save">この曲に適用</string>
+    <string name="lyrics_timing_help">1,000ミリ秒で1秒です。元の歌詞は変わりません。</string>
+    <string name="lyrics_timing_invalid">0〜2,147,483,647の整数を入力してください。</string>
+</resources>

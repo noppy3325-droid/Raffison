@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import jp.noppy.lumamusic.R
-import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Preferences
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.playback.PlaybackUi
@@ -60,7 +59,8 @@ internal fun VinylStandbyScreen(
     val live = vm.playback.state.collectAsStateWithLifecycle()
     val currentTrack = track?.takeIf { it.uri == playback.mediaId }
     val artwork = rememberPlayerArtwork(currentTrack?.artwork ?: playback.artwork)
-    val colors = artworkPlayerColors(artwork)
+    val ivory = LocalIvory.current
+    val colors = if (ivory) MaterialTheme.colorScheme else artworkPlayerColors(artwork)
     val reduced = LocalReducedMotion.current
     val base by animateColorAsState(
         colors.background, animationSpec = if (reduced) snap() else tween(300), label = "standby artwork color",
@@ -89,7 +89,7 @@ internal fun VinylStandbyScreen(
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             LiquidBackdropHost(
                 Modifier.fillMaxSize(),
-                content = { StandbyArtworkBackground(artwork, base) },
+                content = { if (ivory) Box(Modifier.fillMaxSize().background(base)) else StandbyArtworkBackground(artwork, base) },
                 overlay = {
                     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 4.dp)) {
                         val narrow = maxWidth < 570.dp
@@ -109,7 +109,10 @@ internal fun VinylStandbyScreen(
                                 when (panel) {
                                     "lyrics" -> LiveLyricsPanel(vm, currentTrack, Modifier.fillMaxSize())
                                     "queue" -> QueuePanel(vm, playback, Modifier.fillMaxSize())
-                                    else -> VinylTurntable(
+                                    else -> if (ivory) IvoryDeck(
+                                        vm, playback, artwork, currentTrack?.title ?: playback.title,
+                                        resumed && !coveredBySheet && !menu, standby = true,
+                                    ) else VinylTurntable(
                                         artwork = artwork, title = currentTrack?.title ?: playback.title,
                                         playback = playback, visible = resumed && !coveredBySheet && !menu,
                                         toggle = vm.playback::toggle,
@@ -125,7 +128,9 @@ internal fun VinylStandbyScreen(
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         if (prefs.clock) {
                                             val pattern = remember { DateTimeFormatter.ofPattern("HH:mm") }
-                                            Text(time.format(pattern), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                            Text(time.format(pattern), style = if (ivory && !narrow)
+                                                MaterialTheme.typography.headlineLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
+                                            else MaterialTheme.typography.titleMedium, maxLines = 1)
                                         }
                                     }
                                     Box {
@@ -151,6 +156,7 @@ internal fun VinylStandbyScreen(
                                     SharedPlayerControls(
                                         vm, playback, currentTrack, favorite, compact = true, bitPerfect,
                                         panel, setPanel = { panel = it }, output, sound,
+                                        showVolumeBar = !ivory || prefs.showPlayerVolumeBar,
                                     )
                                     if (prefs.standbyLyrics && panel != "lyrics") StandbyLyric(vm, currentTrack, live)
                                 }
@@ -169,8 +175,8 @@ internal fun VinylStandbyScreen(
 @Composable
 private fun StandbyLyric(vm: LumaViewModel, track: Track?, live: State<PlaybackUi>) {
     val (lyrics) = rememberTrackLyrics(vm, track)
-    val lines = remember(lyrics) { parseLrc(lyrics) }
-    val position = live.value.position
-    val line = lines.lastOrNull { (it.timeMs ?: Long.MAX_VALUE) <= position } ?: lines.firstOrNull()
+    val timed = rememberTimedLyrics(vm, track, lyrics, live.value)
+    val line = if (!timed.synced) timed.lines.firstOrNull()
+        else timed.lines.lastOrNull { (it.timeMs ?: Long.MAX_VALUE) <= timed.position }
     if (line != null) Text(line.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

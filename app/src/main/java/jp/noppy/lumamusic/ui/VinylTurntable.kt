@@ -82,6 +82,7 @@ internal fun VinylTurntable(
     visible: Boolean,
     toggle: () -> Unit,
     onSkip: (forward: Boolean) -> Unit,
+    coverToggle: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -142,8 +143,10 @@ internal fun VinylTurntable(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
         Box(Modifier.size(side).clipToBounds()) {
-            TurntableBase(Modifier.matchParentSize())
-            val discBounds = Modifier.offset(x = side * .05f, y = side * .11f).size(side * .80f)
+            val ivory = LocalIvory.current
+            if (!ivory) TurntableBase(Modifier.matchParentSize())
+            val discBounds = if (ivory) Modifier.offset(x = side * .09f, y = side * .09f).size(side * .82f)
+                else Modifier.offset(x = side * .05f, y = side * .11f).size(side * .80f)
             if (departure != null) {
                 VinylDisc(
                     departure.content,
@@ -173,8 +176,8 @@ internal fun VinylTurntable(
                 val recordLabel = stringResource(R.string.player_vinyl_record)
                 val skip by rememberUpdatedState(onSkip)
                 Modifier.semantics { contentDescription = recordLabel }
-                    .vinylDiscSwipe(mediaId, transition, canSkip = !exchanging) { skip(it) }.clickable(
-                    onClickLabel = stringResource(if (playback.playing) R.string.player_pause else R.string.player_play),
+                    .vinylDiscSwipe(mediaId, transition, canSkip = !exchanging, allowVerticalDrag = coverToggle) { skip(it) }.clickable(
+                    onClickLabel = stringResource(if (coverToggle) R.string.ivory_cover else if (playback.playing) R.string.player_pause else R.string.player_play),
                     role = Role.Button,
                     onClick = toggle,
                 )
@@ -189,8 +192,9 @@ private fun Modifier.vinylDiscSwipe(
     mediaId: String,
     transition: Long,
     canSkip: Boolean,
+    allowVerticalDrag: Boolean,
     onSkip: (Boolean) -> Unit,
-): Modifier = pointerInput(mediaId, transition, canSkip) {
+): Modifier = pointerInput(mediaId, transition, canSkip, allowVerticalDrag) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val slop = viewConfiguration.touchSlop
@@ -209,7 +213,7 @@ private fun Modifier.vinylDiscSwipe(
                 dragging = true
                 horizontal = abs(delta.x) > abs(delta.y) * 1.25f
             }
-            if (dragging) change.consume()
+            if (dragging && (horizontal || !allowVerticalDrag)) change.consume()
             if (!change.pressed) {
                 if (canSkip && horizontal && abs(delta.x) >= travel && abs(delta.x) > abs(delta.y) * 1.25f) {
                     onSkip(delta.x < 0f)
@@ -222,8 +226,9 @@ private fun Modifier.vinylDiscSwipe(
 
 @Composable
 private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
-    Box(modifier) {
-        Box(Modifier.matchParentSize().graphicsLayer {
+    val ivory = LocalIvory.current
+    Box(if (ivory) modifier.ivoryGrooves() else modifier, contentAlignment = Alignment.Center) {
+        Box((if (ivory) Modifier.fillMaxSize(.85f) else Modifier.matchParentSize()).graphicsLayer {
             rotationZ = print.rotation.angle
             clip = true
             shape = CircleShape
@@ -242,10 +247,10 @@ private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
                 val dark = Color.Black.copy(alpha = .085f)
                 val stroke = Stroke((radius * .0045f).coerceAtLeast(.55f))
                 onDrawBehind {
-                    grooves.forEachIndexed { i, ring ->
+                    if (!ivory) grooves.forEachIndexed { i, ring ->
                         drawCircle(if (i % 3 == 0) light else dark, ring, style = stroke)
                     }
-                    drawCircle(Color(0xFF151518), radius * .977f, style = Stroke(radius * .048f))
+                    if (!ivory) drawCircle(Color(0xFF151518), radius * .977f, style = Stroke(radius * .048f))
                     drawCircle(light, radius * .957f, style = stroke)
                     drawCircle(dark, radius * .14f, style = stroke)
                     drawCircle(Color(0xFF302C30), radius * .044f)

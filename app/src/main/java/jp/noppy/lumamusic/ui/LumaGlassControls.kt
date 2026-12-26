@@ -104,7 +104,7 @@ import kotlin.math.sin
     CompositionLocalProvider(LocalContentColor provides colors.foreground) {
         Box(modifier.fillMaxWidth()) {
             DockChrome(Modifier.matchParentSize())
-            MiniPlayerProgress(progress, colors.progressPlayed, colors.progressTrack)
+            if (!LocalIvory.current) MiniPlayerProgress(progress, colors.progressPlayed, colors.progressTrack)
             MiniPlayerContents(
                 presentation,
                 trackModifier = trackGesture
@@ -176,7 +176,10 @@ private val DarkDockMatte = DockMatteColors(
 
 @Composable
 internal fun dockMatteColors(): DockMatteColors =
-    if (MaterialTheme.colorScheme.background.luminance() < .5f) DarkDockMatte else LightDockMatte
+    if (LocalIvory.current) DockMatteColors(
+        ivoryColors.surfaceVariant, ivoryColors.surface, ivoryColors.onSurface, ivoryColors.onSurfaceVariant,
+        ivoryColors.outlineVariant, ivoryColors.onSurface, Color.Transparent,
+    ) else if (MaterialTheme.colorScheme.background.luminance() < .5f) DarkDockMatte else LightDockMatte
 
 @Composable
 private fun DockChrome(modifier: Modifier) {
@@ -315,7 +318,8 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
         modifier.widthIn(max = 416.dp).fillMaxWidth().clip(DockChromeShape),
         contentAlignment = Alignment.Center,
     ) {
-        DockChrome(Modifier.matchParentSize())
+        if (LocalIvory.current) Box(Modifier.matchParentSize().background(ivoryColors.background))
+        else DockChrome(Modifier.matchParentSize())
         Box(
             Modifier.padding(DockNavPadding).fillMaxWidth().onSizeChanged { measuredSize = it }
                 .dragNavigationLens(pager, motion, swipeEnabled && resumed, reduced, measuredSize,
@@ -326,7 +330,7 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
         ) {
             Box(
                 Modifier.matchParentSize().positionNavigationLens(pager, motion, reduced, compact, geometryLift)
-                    .background(dockMatteColors().selection, CircleShape),
+                    .background(if (LocalIvory.current) ivoryColors.surfaceVariant else dockMatteColors().selection, CircleShape),
             )
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 LumaTabs.forEachIndexed { index, tab ->

@@ -47,3 +47,8 @@ AurioはNoto CJKプロジェクトが配布するNoto Sans JP 2.004のRegular、
 
 - [公式配布ファイル](https://github.com/notofonts/noto-cjk/tree/main/Sans/SubsetOTF/JP)
 - [OFLライセンス原文](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE)
+
+## 夜すがら手書きフォント 1.2
+
+Ivory uses the unmodified typeface by てててって for in-app headings.
+The [author’s terms](https://booth.pm/ja/items/2801268) apply to this font separately from the application license.

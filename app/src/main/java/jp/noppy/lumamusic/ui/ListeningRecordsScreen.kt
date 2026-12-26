@@ -6,6 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,13 +70,15 @@ internal fun ListeningRecordsScreen(
     bottomPadding: Dp,
     play: () -> Unit,
 ) {
+    val ivory = LocalIvory.current
     val overview by vm.listening.collectAsStateWithLifecycle()
     val summaryList = rememberLazyListState()
     val historyList = rememberLazyListState()
     var sortByTime by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
-    val calendar = if (tab == RecordsTab.History) rememberHistoryCalendar() else null
+    val dates = rememberHistoryCalendar()
+    val calendar = dates.takeIf { tab == RecordsTab.History }
     val historyDays = remember(history, calendar?.zone) {
         calendar?.let { groupHistoryByDay(history, it.zone) }.orEmpty()
     }
@@ -109,7 +116,16 @@ internal fun ListeningRecordsScreen(
         }
         RecordsChoices(Modifier.padding(start = LumaSpacing.Page, end = LumaSpacing.Page, top = 4.dp, bottom = LumaSpacing.Small)) {
             RecordsTab.entries.forEach { option ->
-                CraftedChoiceChip(stringResource(option.label), tab == option, compact = true) { onTab(option) }
+                if (ivory) {
+                    val selected = tab == option
+                    Text(stringResource(option.label), Modifier.selectable(selected, role = Role.Tab) { onTab(option) }
+                        .drawBehind {
+                            if (selected) drawLine(colors.onSurface, Offset(6.dp.toPx(), size.height - 4.dp.toPx()),
+                                Offset(size.width - 6.dp.toPx(), size.height - 6.dp.toPx()), 1.6.dp.toPx())
+                        }.padding(horizontal = 10.dp, vertical = 13.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                } else CraftedChoiceChip(stringResource(option.label), tab == option, compact = true) { onTab(option) }
             }
         }
         LazyColumn(
@@ -146,13 +162,25 @@ internal fun ListeningRecordsScreen(
                     }
                 }
             } else {
-                item(key = "totals") { ListeningTotals(overview) }
+                item(key = "totals") {
+                    if (ivory) {
+                        Text(stringResource(R.string.ivory_all), style = MaterialTheme.typography.bodySmall)
+                        Text(listeningTime(overview.audibleMs, overview.plays), style = MaterialTheme.typography.headlineLarge)
+                        Text(listeningPlayCount(overview.plays) + "  ·  " +
+                            pluralStringResource(R.plurals.records_track_count, overview.trackCount, overview.trackCount),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    } else ListeningTotals(overview)
+                }
+                if (ivory && history.isNotEmpty()) item(key = "week") {
+                    IvoryWeek(history, dates.zone, dates.today) { vm.browseTrack(listOf(it), 0, play) }
+                }
                 if (overview.plays == 0L) item(key = "summary-empty") {
                     RecordsEmpty(stringResource(R.string.records_summary_empty))
                 }
                 if (ranking.isNotEmpty()) {
                     item(key = "ranking-header") {
-                        Column(
+                        if (ivory) IvoryRankingOrder(sortByTime) { sortByTime = it }
+                        else Column(
                             Modifier.padding(top = LumaSpacing.Small),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -201,10 +229,31 @@ internal fun ListeningRecordsScreen(
     ) { Text(stringResource(R.string.records_clear_warning)) }
 }
 
-private data class HistoryCalendar(val zone: ZoneId, val today: LocalDate, val hour24: Boolean)
+@Composable
+private fun IvoryRankingOrder(byTime: Boolean, change: (Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val count = stringResource(R.string.records_order_play_count)
+    val time = stringResource(R.string.records_order_play_time)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.records_leaderboard), Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
+        Box {
+            TextButton({ expanded = true }) {
+                Text(if (byTime) time else count)
+                Icon(Icons.Rounded.KeyboardArrowDown, null)
+            }
+            AurioMenu(expanded, { expanded = false }) {
+                DropdownMenuItem(text = { Text(count) }, onClick = { expanded = false; change(false) })
+                DropdownMenuItem(text = { Text(time) }, onClick = { expanded = false; change(true) })
+            }
+        }
+    }
+}
+
+internal data class HistoryCalendar(val zone: ZoneId, val today: LocalDate, val hour24: Boolean)
 
 @Composable
-private fun rememberHistoryCalendar(): HistoryCalendar {
+internal fun rememberHistoryCalendar(): HistoryCalendar {
     val context = LocalContext.current
     fun current(): HistoryCalendar {
         val zone = ZoneId.systemDefault()

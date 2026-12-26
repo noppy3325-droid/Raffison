@@ -258,6 +258,7 @@ internal fun BoxScope.MiniPlayerTracks(
     reducedMotion: Boolean,
     presentation: MiniPlayerPresentation,
     idle: Boolean,
+    progress: androidx.compose.runtime.State<Float?>,
     onArtworkBounds: (Rect) -> Unit,
 ) {
     val start = motion.base
@@ -285,7 +286,7 @@ internal fun BoxScope.MiniPlayerTracks(
             val artworkAnchor = if (currentCard) Modifier.onGloballyPositioned { onArtworkBounds(it.boundsInRoot()) } else Modifier
             MiniTrackRow(
                 card.track, if (currentCard) modifier else modifier.clearAndSetSemantics {},
-                presentation, artworkAnchor, idle && currentCard && start == null && !reducedMotion,
+                presentation, artworkAnchor, progress, idle && currentCard && start == null && !reducedMotion,
             )
         }
     }
@@ -306,13 +307,17 @@ private fun MiniTrackRow(
     modifier: Modifier,
     presentation: MiniPlayerPresentation,
     artworkAnchor: Modifier,
+    progress: androidx.compose.runtime.State<Float?>,
     idle: Boolean,
 ) {
     val reduceMotion = LocalReducedMotion.current
     MiniTrackContents(
         modifier = modifier,
         presentation,
-        artwork = { Artwork(track.artwork, track.title, artworkAnchor, 10) },
+        artwork = {
+            if (LocalIvory.current) IvoryMiniDisc(track.artwork, track.title, artworkAnchor, progress)
+            else Artwork(track.artwork, track.title, artworkAnchor, 10)
+        },
     ) {
         MiniTrackText(track.title, track.artist, presentation, !reduceMotion, idle)
     }

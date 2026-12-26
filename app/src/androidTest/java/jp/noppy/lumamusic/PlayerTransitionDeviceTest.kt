@@ -112,7 +112,7 @@ class PlayerTransitionDeviceTest {
                                             modifier.onGloballyPositioned { player.miniBounds = it.boundsInRoot() }
                                                 .graphicsLayer { alpha = if (player.progress == 0f) 1f else 0f },
                                             Modifier, player::open, {}, { false }, { false }, presentation) { idle ->
-                                            MiniPlayerTracks(playback, motion, true, presentation, idle) { player.miniArtworkBounds = it }
+                                            MiniPlayerTracks(playback, motion, true, presentation, idle, playbackFraction) { player.miniArtworkBounds = it }
                                         }
                                     })
                             })

@@ -29,7 +29,9 @@ val Ink = LumaColors.Dark
 @Composable fun Artwork(uri: String?, title: String, modifier: Modifier = Modifier, radius: Int = 14) {
     val seed = title.hashCode()
     val hue = ((seed.toLong() and 0xffff) % 360).toFloat()
-    Box(modifier.clip(RoundedCornerShape(radius.dp)).background(Brush.linearGradient(listOf(Color.hsl(hue, .35f, .32f), Color.hsl((hue + 65) % 360, .45f, .13f)))), contentAlignment = Alignment.Center) {
+    val background = if (LocalIvory.current) Brush.linearGradient(listOf(Color(0xFF54524C), Color(0xFF252421)))
+        else Brush.linearGradient(listOf(Color.hsl(hue, .35f, .32f), Color.hsl((hue + 65) % 360, .45f, .13f)))
+    Box(modifier.clip(RoundedCornerShape(radius.dp)).background(background), contentAlignment = Alignment.Center) {
         if (uri != null) AsyncImage(uri, stringResource(R.string.track_artwork_description, title), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(.34f), tint = Color.White.copy(.5f))
     }

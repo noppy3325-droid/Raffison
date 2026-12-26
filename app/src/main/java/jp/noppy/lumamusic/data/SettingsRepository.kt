@@ -48,6 +48,7 @@ data class Preferences(
     val glassQuality: String = "BALANCED",
     val showPlayerVolumeBar: Boolean = true,
     val accentColor: AccentColor = AccentColor.SLATE_BLUE,
+    val ivory: Boolean = false,
 )
 data class PlaybackSnapshot(
     val uris: List<String>,
@@ -94,6 +95,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
         standbyFixedBrightness = p[booleanPreferencesKey("standbyFixedBrightness")] ?: false,
         brightness = p[floatPreferencesKey("brightness")]?.takeIf(Float::isFinite)?.coerceIn(.02f, 1f) ?: .35f,
         theme = p[stringPreferencesKey("theme")] ?: "system",
+        ivory = p[booleanPreferencesKey("ivory")] ?: false,
         reducedMotion = p[booleanPreferencesKey("motion")] ?: false,
         glass = p[floatPreferencesKey("glass")] ?: .65f,
         glassQuality = p[stringPreferencesKey("glassQuality")] ?: "BALANCED",
@@ -178,6 +180,15 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
         store.edit { it[stringPreferencesKey("queue")] = payload.toString() }
     }
     suspend fun mode(mode: OutputMode) { store.edit { it[stringPreferencesKey("mode")] = mode.name } }
+    internal fun lyricsOffset(trackId: String) = store.data
+        .map { it[intPreferencesKey("lyricsOffsetMs:$trackId")] ?: 0 }
+        .distinctUntilChanged()
+
+    internal suspend fun setLyricsOffset(trackId: String, milliseconds: Int) {
+        val key = intPreferencesKey("lyricsOffsetMs:$trackId")
+        store.edit { if (milliseconds == 0) it.remove(key) else it[key] = milliseconds }
+    }
+
     suspend fun accentColor(value: AccentColor) { store.edit { it[accentColorKey] = value.name } }
     suspend fun boolean(key: String, value: Boolean) { store.edit { it[booleanPreferencesKey(key)] = value } }
     suspend fun number(key: String, value: Float) { store.edit { it[floatPreferencesKey(key)] = value } }

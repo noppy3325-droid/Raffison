@@ -33,7 +33,7 @@ import jp.noppy.lumamusic.data.Preferences
 import jp.noppy.lumamusic.ui.audio.displayName
 import jp.noppy.lumamusic.update.CheckPhase
 
-private enum class SettingsPicker { Language, Appearance, Accent, Glass, PlaybackMethod }
+private enum class SettingsPicker { Design, Language, Appearance, Accent, Glass, PlaybackMethod }
 
 private val AccentColor.label: Int
     get() = when (this) {
@@ -144,15 +144,23 @@ fun SettingsScreen(
         }
         CraftedGroup(stringResource(R.string.settings_appearance)) {
             CraftedRow(
-                stringResource(R.string.crafted_color_scheme), value = stringResource(selectedAppearance.second),
-                icon = Icons.Rounded.Brightness6, onClick = { picker = SettingsPicker.Appearance },
+                stringResource(R.string.design_theme),
+                value = stringResource(if (prefs.ivory) R.string.design_ivory else R.string.design_classic),
+                icon = Icons.Rounded.Style, onClick = { picker = SettingsPicker.Design },
             )
             CraftedDivider()
-            CraftedRow(
-                stringResource(R.string.settings_accent_color), value = stringResource(prefs.accentColor.label),
-                icon = Icons.Rounded.Palette, onClick = { picker = SettingsPicker.Accent },
-            )
-            CraftedDivider()
+            if (!prefs.ivory) {
+                CraftedRow(
+                    stringResource(R.string.crafted_color_scheme), value = stringResource(selectedAppearance.second),
+                    icon = Icons.Rounded.Brightness6, onClick = { picker = SettingsPicker.Appearance },
+                )
+                CraftedDivider()
+                CraftedRow(
+                    stringResource(R.string.settings_accent_color), value = stringResource(prefs.accentColor.label),
+                    icon = Icons.Rounded.Palette, onClick = { picker = SettingsPicker.Accent },
+                )
+                CraftedDivider()
+            }
             CraftedRow(
                 stringResource(R.string.settings_glass_quality), value = stringResource(selectedGlass.label),
                 icon = Icons.Rounded.Layers, onClick = { picker = SettingsPicker.Glass },
@@ -216,6 +224,15 @@ fun SettingsScreen(
                         AppLanguage.apply(activity, language)
                     })
                 }
+            }
+        }
+        SettingsPicker.Design -> ChoiceSheet(stringResource(R.string.design_theme), dismiss) {
+            listOf(false to R.string.design_classic, true to R.string.design_ivory).forEach { (ivory, label) ->
+                if (ivory) CraftedDivider()
+                CraftedCheckRow(stringResource(label), prefs.ivory == ivory, {
+                    dismiss()
+                    vm.action { vm.settings.boolean("ivory", ivory) }
+                })
             }
         }
         SettingsPicker.Appearance -> ChoiceSheet(stringResource(R.string.crafted_color_scheme), dismiss) {

@@ -176,15 +176,15 @@ import kotlin.math.roundToInt
         sheet.open()
     }
     val openSettings = { showSettings = true }
-    LumaTheme(prefs.theme, prefs.accentColor) {
+    LumaTheme(prefs.theme, prefs.accentColor, prefs.ivory) {
         val scheme = MaterialTheme.colorScheme
         val dark = scheme.background == LumaColors.Dark
         val activity = LocalActivity.current
         val view = LocalView.current
         val displaysPlayer = playerVisible && studio == null && !showSound && !showSettings && !showUpdate && !standby.active
         val displaysStandby = standby.active && studio == null && !showSound && !showUpdate
-        val lightStatusIcons = if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || displaysStandby
-        val lightNavigationIcons = dark || (displaysPlayer && playerCoversBars) || displaysStandby
+        val lightStatusIcons = if (prefs.ivory) false else if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || displaysStandby
+        val lightNavigationIcons = !prefs.ivory && (dark || (displaysPlayer && playerCoversBars) || displaysStandby)
         SideEffect {
             activity?.window?.let { window ->
                 WindowCompat.getInsetsController(window, view).apply {
@@ -406,7 +406,7 @@ import kotlin.math.roundToInt
         previous = { vm.playback.previousItem() },
         presentation = presentation,
     ) { idle ->
-        MiniPlayerTracks(display, motion, reduced, presentation, idle && !sheet.active) { sheet.miniArtworkBounds = it }
+        MiniPlayerTracks(display, motion, reduced, presentation, idle && !sheet.active, progress) { sheet.miniArtworkBounds = it }
     }
 }
 

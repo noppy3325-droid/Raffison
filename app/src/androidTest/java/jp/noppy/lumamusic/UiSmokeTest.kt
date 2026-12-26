@@ -331,19 +331,24 @@ class UiSmokeTest {
         }
     }
 
-    @Test fun opensListeningRecordsAndSwitchesRankingAndHistory() = runBlocking {
+    @Test fun opensListeningRecordsAndSwitchesRankingAndHistory() = recordsFlow(false)
+    @Test fun ivoryHomeAndRecords() = recordsFlow(true)
+
+    private fun recordsFlow(ivory: Boolean) = runBlocking {
+        val oldTheme = app.settings.preferences.first().ivory
         val fixtureId = UUID.randomUUID().toString()
-        val folder = "luma-records-test:$fixtureId"
+        val folder = if (ivory) "navidrome://ivory-fixture-$fixtureId" else "luma-records-test:$fixtureId"
         val directory = File(context.filesDir, "records-fixture-$fixtureId").apply { mkdirs() }
         val (_, fixtureTracks) = fixture(directory, artworkMatrix = true)
         val frequent = fixtureTracks[0].copy(title = "Records Test Frequent")
         val longest = fixtureTracks[1].copy(title = "Records Test Longest")
-        val tracks = listOf(frequent, longest)
+        val tracks = listOf(frequent, longest) + if (ivory) fixtureTracks.drop(2).take(4) else emptyList()
         val time = System.currentTimeMillis()
         val zone = java.time.ZoneId.systemDefault()
         val prior = java.time.Instant.ofEpochMilli(time).atZone(zone).minusDays(1).toInstant().toEpochMilli()
         var activity: Activity? = null
         try {
+            app.settings.boolean("ivory", ivory)
             app.database.withTransaction {
                 app.library.dao.upsertTracks(tracks)
                 app.library.dao.refs(tracks.map { TrackFolder(it.uri, folder) })
@@ -362,11 +367,21 @@ class UiSmokeTest {
                 }.text?.toString() == first
             }
             eventually("home tab") { tabSelected("ホーム") }
+            if (ivory) {
+                eventually("Ivory home recommendations") { textPresent("Raffison") && textPresent("最近再生した曲") }
+                screenshot("ivory-home")
+                val titles = tracks.drop(2).map { it.title }
+                eventually("one recommendation at a time") { titles.any(::textPresent) }
+                val shown = titles.first(::textPresent)
+                swipe(activity, .77f, .34f, .35f, .34f, 350)
+                eventually("turning a sleeve keeps Home selected") { tabSelected("ホーム") && !textPresent(shown) }
+            }
             click("再生記録")
             eventually("listening totals and count ranking") {
-                textPresent("合計再生時間") && rankingShows(frequent.title, longest.title)
+                textPresent(if (ivory) "過去7日間の再生回数" else "合計再生時間") && rankingShows(frequent.title, longest.title)
             }
-            screenshot("v120-listening-records")
+            screenshot(if (ivory) "ivory-records" else "v120-listening-records")
+            if (ivory) click("再生回数順")
             click("再生時間順")
             eventually("duration ranking") { rankingShows(longest.title, frequent.title) }
             click("履歴")
@@ -404,6 +419,7 @@ class UiSmokeTest {
             }
         } finally {
             activity?.let { current -> main { current.finish() } }
+            app.settings.boolean("ivory", oldTheme)
             app.database.withTransaction {
                 app.library.dao.clearRefs(folder)
                 val database = app.database.openHelper.writableDatabase
@@ -1265,17 +1281,106 @@ class UiSmokeTest {
         }
     }
 
-    @Test fun vinylStandbyUsesSharedSeekAndRestoresPortrait() = runBlocking {
+    @Test fun ivoryPickerPreservesAppearance() = runBlocking {
+        val before = app.settings.preferences.first()
+        app.settings.boolean("ivory", false)
+        val screen = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        try {
+            click(context.getString(R.string.settings_title))
+            val label = context.getString(R.string.design_theme)
+            repeat(4) {
+                if (!nodes().any { it.isVisibleToUser && it.text?.toString() == label })
+                    swipe(screen, .55f, .73f, .55f, .43f)
+            }
+            click(label)
+            click(context.getString(R.string.design_ivory))
+            assertEquals(before.copy(ivory = true), app.settings.preferences.first())
+            screenshot("ivory-settings")
+            click(context.getString(R.string.settings_back))
+            eventually("Ivory signature appears on Home") { textPresent("Raffison") }
+            click(context.getString(R.string.settings_title))
+            repeat(4) {
+                if (!nodes().any { it.isVisibleToUser && it.text?.toString() == label })
+                    swipe(screen, .55f, .73f, .55f, .43f)
+            }
+            click(label)
+            click(context.getString(R.string.design_classic))
+            assertEquals(before.copy(ivory = false), app.settings.preferences.first())
+        } finally {
+            main { screen.finish() }
+            app.settings.boolean("ivory", before.ivory)
+        }
+    }
+
+    @Test fun ivoryVinylAndStandby() = vinylFlow(ivory = true)
+    @Test fun vinylStandbyUsesSharedSeekAndRestoresPortrait() = vinylFlow(ivory = false)
+
+    @Test fun lyricTimingAcrossDesigns() = vinylFlow(ivory = true, testTiming = true)
+
+    private suspend fun exerciseLyricTiming(player: MediaController, first: Track, second: Track) {
+        val firstId = stableTrackId(first.uri)
+        fun applyOffset(previous: String, direction: String, amount: String) {
+            click(previous)
+            click(direction)
+            eventually("editable milliseconds") {
+                nodes().firstOrNull { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, amount)
+                }) == true
+            }
+            click("この曲に適用")
+        }
+        fun verifySeek(expected: Long) {
+            click("星をつないで")
+            eventually("line seeks to $expected") {
+                var position = 0L
+                main { position = player.currentPosition }
+                position == expected
+            }
+        }
+        click("歌詞")
+        applyOffset("0 ms", "早める", "137")
+        eventually("per-track advance") { textPresent("-137 ms") }
+        verifySeek(4863)
+        screenshot("ivory-lyrics")
+        assertEquals(-137, app.settings.lyricsOffset(firstId).first())
+        assertEquals(0, app.settings.lyricsOffset(stableTrackId(second.uri)).first())
+        app.settings.boolean("ivory", false)
+        eventually("classic lyrics retain offset") { textPresent("-137 ms") }
+        applyOffset("-137 ms", "遅らせる", "321")
+        eventually("per-track delay") { textPresent("+321 ms") }
+        verifySeek(5321)
+        screenshot("classic-lyrics")
+        click("+321 ms")
+        click("0に戻す")
+        click("この曲に適用")
+        eventually("reset applied") { textPresent("0 ms") }
+        assertEquals(0, app.settings.lyricsOffset(firstId).first())
+    }
+
+    private fun vinylFlow(ivory: Boolean, testTiming: Boolean = false) = runBlocking {
+        val originalDesign = app.settings.preferences.first().ivory
+
         val originalSnapshot = app.settings.snapshot.first()
         val id = UUID.randomUUID().toString()
         val directory = File(context.filesDir, "vinyl-fixture-$id").apply { mkdirs() }
+        val folder = "timing-fixture:$id"
+        var timingTracks = emptyList<Track>()
         var activity: Activity? = null
         var originalOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         var restorePlayer: (() -> Unit)? = null
         var future: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
         try {
+            app.settings.boolean("ivory", ivory)
             val fixtureTracks = fixture(directory, artworkMatrix = true).second
             val tracks = (fixtureTracks.take(2) + fixtureTracks.last()).map { it.copy(title = "Vinyl QA ${it.title}") }
+            if (testTiming) {
+                timingTracks = tracks
+                app.database.withTransaction {
+                    app.library.dao.upsertTracks(tracks)
+                    app.library.dao.refs(tracks.map { TrackFolder(it.uri, folder) })
+                }
+            }
             main { future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync() }
             val player = future!!.get(15, TimeUnit.SECONDS)
             main {
@@ -1316,6 +1421,22 @@ class UiSmokeTest {
                 return playing && textPresent(track.title)
             }
             click(first.title, tab = true)
+            if (testTiming) {
+                exerciseLyricTiming(player, first, second)
+                return@runBlocking
+            }
+            if (ivory) {
+                eventually("Ivory player is ready") { textPresent("レコード盤") }
+                screenshot("ivory-player")
+                click("レコード盤")
+                eventually("show the original cover") { !textPresent("レコード盤") }
+                click("歌詞")
+                eventually("lyrics panel is open") { textPresent("歌詞を編集") }
+                click("キュー")
+                eventually("queue panel is open") { textPresent("次はこちら") }
+                click("キュー")
+                eventually("return to player") { textPresent("レコード盤") }
+            }
             click("再生メニュー")
             click("横置きスタンバイ")
             val standby = standbyController(screen)
@@ -1330,7 +1451,7 @@ class UiSmokeTest {
                     textPresent("スタンバイを終了") && playingTrack(first)
             }
             withVinylRecording {
-                screenshot("v180-vinyl-playing")
+                screenshot(if (ivory) "ivory-standby" else "v180-vinyl-playing")
                 click("スタンバイメニュー")
                 eventually("standby menu offers the sleep timer") { textPresent("スリープタイマー") }
                 click("スリープタイマー")
@@ -1341,7 +1462,7 @@ class UiSmokeTest {
                 eventually("the timer can be canceled from standby") { !textPresent("タイマーを解除") }
                 instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                 eventually("dismissing the timer returns to standby") { textPresent("レコード盤") }
-                exerciseVinylStandby(screen, player)
+                exerciseVinylStandby(screen, player, ivory)
                 swipeVinylRecord(screen, forward = true)
                 eventually("left swipe advances one track") { playingTrack(second) }
                 Thread.sleep(650) // Let the arriving disc return to its touch position.
@@ -1383,7 +1504,7 @@ class UiSmokeTest {
                 click("スタンバイを終了")
                 eventually("close restores the portrait player and playback continues") {
                     screen.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
-                        textPresent("プレイヤーを閉じる") && !textPresent("レコード盤") && playingTrack(second)
+                        textPresent("プレイヤーを閉じる") && !textPresent("スタンバイを終了") && (ivory || !textPresent("レコード盤")) && playingTrack(second)
                 }
                 main { assertNull(player.playerError) }
                 screenshot("v180-vinyl-portrait")
@@ -1397,8 +1518,20 @@ class UiSmokeTest {
                 restorePlayer?.invoke()
             }
             Thread.sleep(350)
+            app.settings.boolean("ivory", originalDesign)
             app.settings.saveSnapshot(originalSnapshot)
             future?.let { saved -> main { MediaController.releaseFuture(saved) } }
+            if (timingTracks.isNotEmpty()) {
+                app.settings.setLyricsOffset(stableTrackId(timingTracks.first().uri), 0)
+                app.database.withTransaction {
+                    app.library.dao.clearRefs(folder)
+                    timingTracks.forEach { track ->
+                        val db = app.database.openHelper.writableDatabase
+                        db.execSQL("DELETE FROM tracks WHERE uri = ?", arrayOf(track.uri))
+                        db.execSQL("DELETE FROM audio_analysis WHERE uri = ?", arrayOf(track.uri))
+                    }
+                }
+            }
             assertTrue(directory.name == "vinyl-fixture-$id" && directory.parentFile == context.filesDir)
             directory.deleteRecursively()
         }
@@ -1448,7 +1581,7 @@ class UiSmokeTest {
         }
     }
 
-    private fun exerciseVinylStandby(activity: Activity, player: MediaController) {
+    private fun exerciseVinylStandby(activity: Activity, player: MediaController, ivory: Boolean = false) {
         fun position(): Long {
             var result = 0L
             main { result = player.currentPosition }
@@ -1464,7 +1597,8 @@ class UiSmokeTest {
         val seek = visible.single { it.contentDescription?.toString() == "再生位置" }
         val rect = android.graphics.Rect().also(disc::getBoundsInScreen)
         val seekBounds = android.graphics.Rect().also(seek::getBoundsInScreen)
-        assertTrue("The record is to the left of the shared seek bar", rect.centerX() < seekBounds.centerX())
+        if (ivory) assertTrue("The circular seek control sits below the spindle", seekBounds.centerY() > rect.centerY())
+        else assertTrue("The record is to the left of the shared seek bar", rect.centerX() < seekBounds.centerX())
         val origin = IntArray(2).also(view::getLocationOnScreen)
         fun point(x: Float, y: Float) = Pair(
             (rect.left - origin[0] + x * rect.width()) / view.width,
@@ -1489,6 +1623,11 @@ class UiSmokeTest {
             action.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id ||
                 action.label?.toString() in setOf("10秒戻す", "10秒進める")
         })
+        if (ivory) {
+            val bottom = point(.5f, 1.06f)
+            swipe(activity, bottom.first, bottom.second, bottom.first, bottom.second, 120)
+            eventually("dragging the arc seeks to the midpoint") { position() in 9_750..10_250 }
+        }
         val seekProgress = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 11_000f) }
         eventually("the shared seek bar dispatches seek") {
             nodes().firstOrNull { it.isVisibleToUser && it.contentDescription?.toString() == "再生位置" }

@@ -1,0 +1,12 @@
+<resources>
+    <string name="design_theme">テーマ</string>
+    <string name="design_classic">標準</string>
+    <string name="design_ivory">Ivory（生成り）</string>
+    <string name="ivory_pick">今日の一曲</string>
+    <string name="ivory_cover">ジャケット全体を表示</string>
+    <string name="ivory_disc">レコードを表示</string>
+    <string name="ivory_week">過去7日間の再生回数</string>
+    <string name="ivory_all">全期間</string>
+    <string name="ivory_more">次のおすすめ</string>
+    <string name="ivory_previous">前のおすすめ</string>
+</resources>

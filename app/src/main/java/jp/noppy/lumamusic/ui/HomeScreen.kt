@@ -45,6 +45,7 @@ internal fun HomeScreen(
     openUpdate: () -> Unit,
     openSettings: () -> Unit,
 ) {
+    val ivory = LocalIvory.current
     val history by vm.history.collectAsStateWithLifecycle()
     val playback by vm.playbackSummary.collectAsStateWithLifecycle()
     val recommendations by vm.homeFeed.collectAsStateWithLifecycle()
@@ -73,6 +74,7 @@ internal fun HomeScreen(
     val frequent = remember(displayedFeed.frequent, byUri) { displayedFeed.frequent.mapNotNull(byUri::get) }
     val rediscover = remember(displayedFeed.rediscover, byUri) { displayedFeed.rediscover.mapNotNull(byUri::get) }
     val favorites = remember(users) { users.filter { it.favorite }.map { it.uri }.toSet() }
+    val picks = featured.ifEmpty { frequent.ifEmpty { rediscover } }
     if (showRecords) {
         val availableHistory = remember(history, byUri) {
             val byStableId by lazy(LazyThreadSafetyMode.NONE) { tracks.associateBy { stableTrackId(it.uri) } }
@@ -107,7 +109,8 @@ internal fun HomeScreen(
         contentPadding = PaddingValues(bottom = bottomContentPadding + 20.dp),
     ) {
         item {
-            HomeHeader(openRecords = { showRecords = true }, openSettings = openSettings)
+            if (ivory) IvoryHeader({ showRecords = true }, openSettings)
+            else HomeHeader(openRecords = { showRecords = true }, openSettings = openSettings)
         }
         if (updateVersion != null) item(key = "software_update") {
             TextButton(openUpdate, Modifier.padding(horizontal = LumaSpacing.Page)) {
@@ -122,9 +125,16 @@ internal fun HomeScreen(
                 TextButton(addFolder, Modifier.padding(horizontal = 24.dp)) { Icon(Icons.Rounded.CreateNewFolder, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.common_add_folder)) }
             }
         }
-        if (featured.isNotEmpty()) {
+        if (featured.isNotEmpty() || ivory && picks.isNotEmpty()) {
             item(key = "featured") {
-                HomeShelf(if (displayedFeed.personalized) stringResource(R.string.home_personalized) else stringResource(R.string.home_library_picks), featured, featuredList, 190.dp, vm, openPlayer)
+                if (ivory) IvoryPicks(picks, vm, favorites, playlists, openPlayer)
+                else HomeShelf(if (displayedFeed.personalized) stringResource(R.string.home_personalized) else stringResource(R.string.home_library_picks), featured, featuredList, 190.dp, vm, openPlayer)
+            }
+        }
+        if (ivory && recent.isNotEmpty()) item(key = "ivory-recent") {
+            IvoryRecent(recent, vm, favorites, playlists, openPlayer) {
+                recordsTab = RecordsTab.History
+                showRecords = true
             }
         }
         if (frequent.isNotEmpty()) {
@@ -137,7 +147,7 @@ internal fun HomeScreen(
                 HomeShelf(stringResource(R.string.home_rediscover), rediscover, rediscoverList, 134.dp, vm, openPlayer)
             }
         }
-        if (tracks.isNotEmpty() || history.isNotEmpty()) {
+        if ((!ivory || recent.isEmpty()) && (tracks.isNotEmpty() || history.isNotEmpty())) {
             item(key = "recent") {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.home_recent), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -181,7 +191,7 @@ private fun HomeHeader(openRecords: () -> Unit, openSettings: () -> Unit) {
 }
 
 // A shelf scroll can request a full viewport even when only part of the last card remains.
-private object HomeShelfScrollBoundary : NestedScrollConnection {
+internal object HomeShelfScrollBoundary : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
         Offset(available.x, 0f)
 
@@ -199,7 +209,7 @@ internal fun HomeShelf(
     openPlayer: () -> Unit,
 ) {
     Column(Modifier.padding(bottom = 8.dp)) {
-        Text(title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = if (LocalIvory.current) FontWeight.Normal else FontWeight.Bold)
         LazyRow(
             modifier = Modifier.nestedScroll(HomeShelfScrollBoundary),
             state = state,

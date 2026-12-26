@@ -407,7 +407,7 @@ private fun PlayerArtworkSceneLayer(
     }
 }
 
-private fun Modifier.clipPlayerSurface(sheet: PlayerSheetState) = drawWithCache {
+internal fun Modifier.clipPlayerSurface(sheet: PlayerSheetState) = drawWithCache {
     val outline = Path()
     onDrawWithContent {
         val progress = sheet.progress

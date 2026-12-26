@@ -537,10 +537,6 @@ internal fun TrackRow(
 ) {
     LaunchedEffect(track.uri, track.modified, track.size, track.detailState) { vm.ensureDetails(track.uri) }
     val trackStatus = stringResource(if (playing) R.string.library_playing else R.string.library_current_track)
-    var menu by remember { mutableStateOf(false) }
-    var addTo by remember { mutableStateOf(false) }
-    var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
-    var newPlaylist by rememberSaveable { mutableStateOf("") }
     Row(
         Modifier.fillMaxWidth().clip(LumaShapes.Artwork).clickable(onClick = onClick)
             .semantics { if (current) stateDescription = trackStatus }
@@ -576,33 +572,48 @@ internal fun TrackRow(
         }
         if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites),
             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-        Box {
-            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
-            AurioMenu(menu, { menu = false }) {
-                if (track.isNavidrome && track.metadataState == "READY") {
-                    NavidromeOfflineMenu(track, vm) { menu = false }
-                } else if (!track.isNavidrome) EditTrackMenuItem { menu = false; vm.openStudio(track) }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_play_next)) },
-                    leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; vm.enqueue(track, next = true) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (favorite) stringResource(R.string.library_unfavorite) else stringResource(R.string.library_favorite)) },
-                    leadingIcon = { Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; onFavorite() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_enqueue)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; vm.enqueue(track, false) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_add_to_playlist)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; addTo = true },
-                )
-            }
+        TrackActions(track, favorite, onFavorite, vm, playlists)
+    }
+}
+
+@Composable
+internal fun TrackActions(
+    track: Track,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    vm: LumaViewModel,
+    playlists: List<MusicPlaylist>,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var addTo by remember { mutableStateOf(false) }
+    var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
+    var newPlaylist by rememberSaveable { mutableStateOf("") }
+    Box {
+        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
+        AurioMenu(menu, { menu = false }) {
+            if (track.isNavidrome && track.metadataState == "READY") {
+                NavidromeOfflineMenu(track, vm) { menu = false }
+            } else if (!track.isNavidrome) EditTrackMenuItem { menu = false; vm.openStudio(track) }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_play_next)) },
+                leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
+                onClick = { menu = false; vm.enqueue(track, next = true) },
+            )
+            DropdownMenuItem(
+                text = { Text(if (favorite) stringResource(R.string.library_unfavorite) else stringResource(R.string.library_favorite)) },
+                leadingIcon = { Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp)) },
+                onClick = { menu = false; onFavorite() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_enqueue)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp)) },
+                onClick = { menu = false; vm.enqueue(track, false) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_add_to_playlist)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, Modifier.size(20.dp)) },
+                onClick = { menu = false; addTo = true },
+            )
         }
     }
     if (addTo) CraftedSheet(stringResource(R.string.library_add_to_playlist), onDismiss = { addTo = false }) {

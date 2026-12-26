@@ -149,16 +149,52 @@ internal fun appColorScheme(dark: Boolean, accent: AccentColor): ColorScheme {
     )
 }
 
+internal val LocalIvory = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val IvoryPen = FontFamily(Font(R.font.yosugara))
+private val ivoryTypography = LumaTypography.run {
+    fun TextStyle.hand(size: Int) = copy(
+        fontFamily = IvoryPen, fontWeight = FontWeight.Normal,
+        fontSize = size.sp, lineHeight = (size + 8).sp, letterSpacing = .9.sp,
+    )
+    copy(
+        headlineLarge = headlineLarge.hand(30),
+        headlineMedium = headlineMedium.hand(27),
+        headlineSmall = headlineSmall.hand(25),
+        titleLarge = titleLarge.hand(21),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.Normal),
+        labelSmall = labelSmall.copy(fontWeight = FontWeight.Normal),
+    )
+}
+
+private val paper = Color(0xFFFCFAF4)
+private val ink = Color(0xFF1B1A18)
+private val wash = Color(0xFFF2EFE8)
+internal val ivoryColors = lightColorScheme(
+    background = paper, onBackground = ink, surface = paper, onSurface = ink,
+    surfaceVariant = wash, onSurfaceVariant = Color(0xFF635F59), surfaceTint = ink,
+    surfaceContainerLowest = paper, surfaceContainerLow = Color(0xFFF8F6F0),
+    surfaceContainer = wash, surfaceContainerHigh = Color(0xFFECE9E2),
+    surfaceContainerHighest = Color(0xFFE6E3DC), surfaceBright = paper, surfaceDim = wash,
+    primary = ink, onPrimary = paper, primaryContainer = wash, onPrimaryContainer = ink,
+    secondary = ink, onSecondary = paper, secondaryContainer = wash, onSecondaryContainer = ink,
+    tertiary = ink, onTertiary = paper, tertiaryContainer = wash, onTertiaryContainer = ink,
+    outline = Color(0xFF746F68), outlineVariant = Color(0xFFDAD6CE),
+    inverseSurface = ink, inverseOnSurface = paper, inversePrimary = paper,
+)
+
 @Composable fun LumaTheme(
     theme: String,
     accent: AccentColor = AccentColor.SLATE_BLUE,
+    ivory: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = theme == "dark" || theme == "system" && isSystemInDarkTheme()
-    MaterialTheme(
-        colorScheme = remember(dark, accent) { appColorScheme(dark, accent) },
-        typography = LumaTypography,
-        shapes = aurioMaterialShapes,
-        content = content,
-    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalIvory provides ivory) {
+        MaterialTheme(
+            colorScheme = if (ivory) ivoryColors else remember(dark, accent) { appColorScheme(dark, accent) },
+            typography = if (ivory) ivoryTypography else LumaTypography,
+            shapes = aurioMaterialShapes,
+            content = content,
+        )
+    }
 }

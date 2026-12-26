@@ -1,0 +1,12 @@
+<resources>
+    <string name="design_theme">Theme</string>
+    <string name="design_classic">Standard</string>
+    <string name="design_ivory">Ivory</string>
+    <string name="ivory_pick">Daily pick</string>
+    <string name="ivory_cover">Show full cover</string>
+    <string name="ivory_disc">Show record</string>
+    <string name="ivory_week">Plays in the past 7 days</string>
+    <string name="ivory_all">All time</string>
+    <string name="ivory_more">Next pick</string>
+    <string name="ivory_previous">Previous pick</string>
+</resources>

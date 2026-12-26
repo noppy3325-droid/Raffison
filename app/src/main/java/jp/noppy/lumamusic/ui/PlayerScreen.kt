@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import jp.noppy.lumamusic.R
-import jp.noppy.lumamusic.core.parseLrc
+import jp.noppy.lumamusic.data.stableTrackId
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.data.isNavidrome
 import jp.noppy.lumamusic.playback.PlaybackUi
@@ -109,7 +109,8 @@ internal fun PlayerScreen(
     var menu by rememberSaveable { mutableStateOf(false) }
     val detailsHeight = remember { mutableIntStateOf(0) }
     var presentedArtwork by remember { mutableStateOf(artworkScene ?: PlayerArtworkScene.Default) }
-    val playerColors = artworkPlayerColors(artworkScene)
+    val ivory = LocalIvory.current
+    val playerColors = if (ivory) MaterialTheme.colorScheme else artworkPlayerColors(artworkScene)
     MaterialTheme(colorScheme = playerColors) {
         LiquidBackdropHost(
             Modifier.fillMaxSize(),
@@ -117,12 +118,13 @@ internal fun PlayerScreen(
             capture = settled && panel == "queue",
             backgroundColor = Color.Transparent,
             content = {
-                PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, settled, panel != "player", { presentedArtwork = it }) {
+                if (ivory) Box(Modifier.fillMaxSize().clipPlayerSurface(sheet).background(playerColors.background))
+                else PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, settled, panel != "player", { presentedArtwork = it }) {
                     detailsHeight.intValue
                 }
             },
             overlay = {
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                CompositionLocalProvider(LocalContentColor provides playerColors.onSurface) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val density = LocalDensity.current
                         val direction = LocalLayoutDirection.current
@@ -174,9 +176,9 @@ internal fun PlayerScreen(
                                 if (albumEnd > albumStart) sample(albumStart, albumEnd) else null,
                             )
                         }
-                        val closeInk = rememberPlayerControlInk(samples.first, 3.8f, icon = true)
-                        val menuInk = rememberPlayerControlInk(samples.second, 3.8f, icon = true)
-                        val albumInk = rememberPlayerControlInk(samples.third, 4.5f)
+                        val closeInk = if (ivory) PlayerControlInk(false) else rememberPlayerControlInk(samples.first, 3.8f, icon = true)
+                        val menuInk = if (ivory) PlayerControlInk(false) else rememberPlayerControlInk(samples.second, 3.8f, icon = true)
+                        val albumInk = if (ivory) PlayerControlInk(false) else rememberPlayerControlInk(samples.third, 4.5f)
                         val statusHeight = WindowInsets.statusBars.getTop(density).toFloat()
                         val statusMargin = with(density) { 10.dp.toPx() }
                         val statusWidth = minOf(with(density) { 126.dp.toPx() }, usableWidth * .34f)
@@ -192,7 +194,7 @@ internal fun PlayerScreen(
                         val statusPatch = remember(statusPatches) { statusPatches.map { it.luminance }.reduceOrNull(ArtworkLuminance::merge) }
                         val statusInk = rememberPlayerControlInk(statusPatch, StatusIconContrast)
                         SideEffect { sheet.lightStatusBarIcons = statusInk.light }
-                        Box(Modifier.matchParentSize().statusIconProtection(sheet, statusPatches, statusInk))
+                        if (!ivory) Box(Modifier.matchParentSize().statusIconProtection(sheet, statusPatches, statusInk))
                         val favoriteBackground = remember(presentedArtwork, direction) {
                             val palette = presentedArtwork.ambient.palette
                             val end = if (direction == LayoutDirection.Ltr) palette.bottomRight else palette.bottomLeft
@@ -201,7 +203,7 @@ internal fun PlayerScreen(
                             ArtworkLuminance(minOf(base.luminance(), near.luminance()),
                                 maxOf(base.luminance(), near.luminance()), maxOf(artworkChroma(base), artworkChroma(near)))
                         }
-                        val favoriteInk = rememberPlayerControlInk(favoriteBackground, 3.8f, icon = true)
+                        val favoriteInk = if (ivory) PlayerControlInk(false) else rememberPlayerControlInk(favoriteBackground, 3.8f, icon = true)
                         val controlsMotion = Modifier.graphicsLayer {
                             val progress = sheet.progress
                             alpha = playerReveal(progress, .50f, .94f)
@@ -215,10 +217,14 @@ internal fun PlayerScreen(
                         val panelContent: @Composable (Modifier) -> Unit = { modifier ->
                             when (panel) {
                                 "lyrics" -> LiveLyricsPanel(vm, track, modifier)
-                                "queue" -> Box(modifier.liquidSurface(24).padding(horizontal = 16.dp)) {
+                                "queue" -> Box((if (ivory) modifier else modifier.liquidSurface(24)).padding(horizontal = 16.dp)) {
                                     QueuePanel(vm, playback, Modifier.fillMaxSize())
                                 }
-                                else -> Box(modifier.playerSheetDrag(sheet, opening = false))
+                                else -> if (ivory) {
+                                    Box(modifier.then(controlsMotion).playerSheetDrag(sheet, opening = false)) {
+                                        IvoryDeck(vm, playback, artworkScene, title, settled && !menu, standby = false)
+                                    }
+                                } else Box(modifier.playerSheetDrag(sheet, opening = false))
                             }
                         }
                         val header: @Composable (Modifier) -> Unit = { modifier ->
@@ -227,9 +233,12 @@ internal fun PlayerScreen(
                                     iconSize = 24.dp, ink = closeInk)
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight().playerSheetDrag(sheet, opening = false).padding(start = 8.dp),
-                                    contentAlignment = Alignment.CenterStart
+                                    contentAlignment = if (ivory) Alignment.Center else Alignment.CenterStart
                                 ) {
-                                    if (album.isNotEmpty()) {
+                                    if (ivory) {
+                                        TrackText(album.ifEmpty { stringResource(R.string.player_queue_now_playing) },
+                                            style = MaterialTheme.typography.bodyMedium)
+                                    } else if (album.isNotEmpty()) {
                                         TrackText(
                                             album,
                                             Modifier.widthIn(max = 248.dp).background(albumInk.background, CircleShape)
@@ -346,10 +355,12 @@ internal fun SharedPlayerControls(
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
     val playerColors = MaterialTheme.colorScheme
+    val ivory = LocalIvory.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        if (ivory) Spacer(Modifier.width(48.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = if (ivory) Alignment.CenterHorizontally else Alignment.Start) {
             key(playback.mediaId, playback.index) {
-                MarqueeText(title, style = if (compact) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium)
+                MarqueeText(title, style = if (ivory && compact) MaterialTheme.typography.titleLarge else if (compact) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium)
             }
             if (artist.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -373,13 +384,14 @@ internal fun SharedPlayerControls(
             ink = favoriteInk,
         )
     }
-    SeekControls(vm, compact = true, artworkBackdrop = true)
+    if (!ivory || panel != "player") SeekControls(vm, compact = true, artworkBackdrop = true)
+    else Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
     if (!showVolumeBar) Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
     PlaybackButtons(vm, playback, compact = compact)
     if (showVolumeBar) VolumeControl(bitPerfect = bitPerfect)
     else {
         Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), thickness = .5.dp, color = Color.White.copy(alpha = .18f))
+        if (!ivory) HorizontalDivider(Modifier.padding(horizontal = 24.dp), thickness = .5.dp, color = Color.White.copy(alpha = .18f))
         Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -403,7 +415,7 @@ internal fun PlayerGlassButton(
     selection: Boolean? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val foreground = if (tint == Color.Unspecified) ink.foreground else tint
+    val foreground = if (LocalIvory.current) MaterialTheme.colorScheme.onSurface else if (tint == Color.Unspecified) ink.foreground else tint
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(interactionSource = interactionSource, indication = null,
             enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = action)
@@ -444,10 +456,10 @@ private val PlayerMenuDots = ImageVector.Builder("Player menu", 24.dp, 24.dp, 24
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
             Modifier.size(width = 40.dp, height = 27.dp)
-                .background(if (selected) Color.White.copy(alpha = .16f) else Color.Transparent, CircleShape),
+                .background(if (selected) LocalContentColor.current.copy(alpha = .16f) else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(21.dp), tint = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .92f))
+            Icon(icon, null, Modifier.size(21.dp), tint = if (selected) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = .92f))
         }
         Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
         val caption = MaterialTheme.typography.labelSmall
@@ -520,10 +532,10 @@ fun PlaybackButtons(vm: LumaViewModel, playback: PlaybackUi, compact: Boolean = 
             val interactionSource = remember { MutableInteractionSource() }
             IconButton(
                 vm.playback::toggle,
-                Modifier.size(if (compact) 56.dp else 64.dp).semantics { contentDescription = label },
+                Modifier.size(if (compact) 56.dp else 64.dp).then(if (LocalIvory.current) Modifier.ivoryRing() else Modifier).semantics { contentDescription = label },
                 interactionSource = interactionSource,
             ) {
-                val iconModifier = Modifier.size(if (compact) 42.dp else 50.dp).aurioPressScale(interactionSource)
+                val iconModifier = Modifier.size(if (LocalIvory.current) 32.dp else if (compact) 42.dp else 50.dp).aurioPressScale(interactionSource)
                 if (LocalReducedMotion.current) {
                     Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, iconModifier)
                 } else {
@@ -578,16 +590,25 @@ private fun PlaybackModeButton(
 
 @Composable internal fun LiveLyricsPanel(vm: LumaViewModel, track: Track?, modifier: Modifier) {
     val playback by vm.playback.state.collectAsStateWithLifecycle()
-    LyricsPanel(vm, track, playback.position, modifier)
+    key(track?.uri) { LyricsPanel(vm, track, playback, modifier) }
 }
 
-@Composable fun LyricsPanel(vm: LumaViewModel, track: Track?, position: Long, modifier: Modifier = Modifier) {
+@Composable private fun LyricsPanel(vm: LumaViewModel, track: Track?, playback: PlaybackUi, modifier: Modifier) {
     val (text, lyricsLoadFailed, lyricsLoading) = rememberTrackLyrics(vm, track)
-    val lines = remember(text) { parseLrc(text) }
+    val lyrics = rememberTimedLyrics(vm, track, text, playback)
+    val lines = lyrics.lines
     Column(modifier.fillMaxWidth()) {
-        TextButton({ track?.let { vm.openStudio(it, lyrics = true) } }, enabled = track != null) {
-            Icon(Icons.Rounded.Edit, null)
-            Text(stringResource(R.string.player_lyrics_edit))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ track?.let { vm.openStudio(it, lyrics = true) } }, enabled = track != null) {
+                Icon(Icons.Rounded.Edit, null)
+                Text(stringResource(R.string.player_lyrics_edit))
+            }
+            if (track != null && lyrics.synced) {
+                Spacer(Modifier.weight(1f))
+                LyricsTimingControl(track, lyrics.offset) { ms ->
+                    vm.action { vm.settings.setLyricsOffset(stableTrackId(track.uri), ms) }
+                }
+            }
         }
         if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val message = when {
@@ -597,7 +618,12 @@ private fun PlaybackModeButton(
             }
             Text(stringResource(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        else SyncedLyricsList(lines, position, Modifier.weight(1f), seek = vm.playback::seek)
+        else SyncedLyricsList(
+            lines, lyrics.position, Modifier.weight(1f),
+            seek = { vm.playback.seek(it.coerceAtLeast(0), track?.uri, playback.index) },
+            canSeek = playback.canSeek && playback.mediaId == track?.uri,
+            focusLines = lyrics.synced,
+        )
     }
 }
 
@@ -620,14 +646,30 @@ internal fun rememberTrackLyrics(vm: LumaViewModel, track: Track?): TrackLyrics 
 @Composable
 internal fun SyncedLyricsList(
     lines: List<jp.noppy.lumamusic.core.LyricLine>, position: Long, modifier: Modifier,
-    seek: (Long) -> Unit, canSeek: Boolean = true,
+    seek: (Long) -> Unit, canSeek: Boolean = true, focusLines: Boolean = false,
 ) {
     val current = lines.indexOfLast { (it.timeMs ?: Long.MAX_VALUE) <= position }
     val list = rememberLazyListState()
     val reducedMotion = LocalReducedMotion.current
-    LaunchedEffect(current, reducedMotion) { if (current >= 0) { val index = (current - 1).coerceAtLeast(0); if (reducedMotion) list.scrollToItem(index) else list.animateScrollToItem(index) } }
-    LazyColumn(state = list, modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        itemsIndexed(lines) { index, line -> Text(line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = if (current == index || line.timeMs == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(.35f), modifier = Modifier.fillMaxWidth().clickable(enabled = canSeek && line.timeMs != null) { line.timeMs?.let(seek) }) }
+    LaunchedEffect(current, reducedMotion, lines) {
+        val index = (current - 1).coerceAtLeast(0)
+        if (reducedMotion || current < 0) list.scrollToItem(index) else list.animateScrollToItem(index)
+    }
+    val timestamp = lines.getOrNull(current)?.timeMs
+    LazyColumn(state = list, modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        itemsIndexed(lines) { index, line ->
+            val active = line.timeMs == null || index == current || (focusLines && line.timeMs == timestamp)
+            val soften = focusLines && current >= 0 && !active
+            Text(
+                line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp,
+                fontWeight = if (LocalIvory.current) FontWeight.Medium else FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 1f else .46f),
+                modifier = Modifier.fillMaxWidth().clickable(enabled = canSeek && line.timeMs != null) {
+                    line.timeMs?.let(seek)
+                }.lyricFocus(soften, reducedMotion),
+            )
+        }
     }
 }
 
