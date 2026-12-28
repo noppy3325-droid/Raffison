@@ -259,6 +259,7 @@ internal fun BoxScope.MiniPlayerTracks(
     presentation: MiniPlayerPresentation,
     idle: Boolean,
     progress: androidx.compose.runtime.State<Float?>,
+    scene: PlayerArtworkScene?,
     onArtworkBounds: (Rect) -> Unit,
 ) {
     val start = motion.base
@@ -287,6 +288,7 @@ internal fun BoxScope.MiniPlayerTracks(
             MiniTrackRow(
                 card.track, if (currentCard) modifier else modifier.clearAndSetSemantics {},
                 presentation, artworkAnchor, progress, idle && currentCard && start == null && !reducedMotion,
+                if (currentCard && shown.mediaId == playback.mediaId) scene ?: PlayerArtworkScene.Default else null,
             )
         }
     }
@@ -309,13 +311,16 @@ private fun MiniTrackRow(
     artworkAnchor: Modifier,
     progress: androidx.compose.runtime.State<Float?>,
     idle: Boolean,
+    scene: PlayerArtworkScene?,
 ) {
     val reduceMotion = LocalReducedMotion.current
     MiniTrackContents(
         modifier = modifier,
         presentation,
         artwork = {
-            if (LocalIvory.current) IvoryMiniDisc(track.artwork, track.title, artworkAnchor, progress)
+            // Only a neighboring track needs its own request. Keep the current placeholder
+            // identical to the record while the shared artwork is still loading.
+            if (LocalIvory.current) IvoryMiniDisc(track.artwork.takeIf { scene == null }, track.title, artworkAnchor, progress, scene?.hero)
             else Artwork(track.artwork, track.title, artworkAnchor, 10)
         },
     ) {

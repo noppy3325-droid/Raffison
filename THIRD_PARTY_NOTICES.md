@@ -52,3 +52,9 @@ AurioはNoto CJKプロジェクトが配布するNoto Sans JP 2.004のRegular、
 
 Ivory uses the unmodified typeface by てててって for in-app headings.
 The [author’s terms](https://booth.pm/ja/items/2801268) apply to this font separately from the application license.
+
+## Zen Kurenaido Regular
+
+Ivory uses [Zen Kurenaido](https://github.com/google/fonts/tree/main/ofl/zenkurenaido) for characters missing from 夜すがら.
+Copyright 2021 The Zen Kurenaido Project Authors. The unmodified font is bundled under the
+[SIL Open Font License 1.1](app/src/main/assets/licenses/ZenKurenaido-OFL.txt).

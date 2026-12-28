@@ -1,5 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import android.content.res.Resources
+import android.graphics.Typeface
+import android.graphics.fonts.Font as AndroidFont
+import android.graphics.fonts.FontFamily as AndroidFontFamily
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -7,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -150,19 +155,25 @@ internal fun appColorScheme(dark: Boolean, accent: AccentColor): ColorScheme {
 }
 
 internal val LocalIvory = androidx.compose.runtime.staticCompositionLocalOf { false }
-internal val IvoryPen = FontFamily(Font(R.font.yosugara))
-private val ivoryTypography = LumaTypography.run {
+internal fun ivoryTypography(resources: Resources): Typography {
+    // Compose selects Font entries by weight/style. Android's fallback chain selects per glyph.
+    fun family(id: Int) = AndroidFontFamily.Builder(AndroidFont.Builder(resources, id).build()).build()
+    val pen = FontFamily(
+        Typeface.CustomFallbackBuilder(family(R.font.yosugara))
+            .addCustomFallback(family(R.font.zen_kurenaido))
+            .build()
+    )
     fun TextStyle.hand(size: Int) = copy(
-        fontFamily = IvoryPen, fontWeight = FontWeight.Normal,
+        fontFamily = pen, fontWeight = FontWeight.Normal,
         fontSize = size.sp, lineHeight = (size + 8).sp, letterSpacing = .9.sp,
     )
-    copy(
-        headlineLarge = headlineLarge.hand(30),
-        headlineMedium = headlineMedium.hand(27),
-        headlineSmall = headlineSmall.hand(25),
-        titleLarge = titleLarge.hand(21),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.Normal),
-        labelSmall = labelSmall.copy(fontWeight = FontWeight.Normal),
+    return LumaTypography.copy(
+        headlineLarge = LumaTypography.headlineLarge.hand(30),
+        headlineMedium = LumaTypography.headlineMedium.hand(27),
+        headlineSmall = LumaTypography.headlineSmall.hand(25),
+        titleLarge = LumaTypography.titleLarge.hand(21),
+        titleMedium = LumaTypography.titleMedium.copy(fontWeight = FontWeight.Normal),
+        labelSmall = LumaTypography.labelSmall.copy(fontWeight = FontWeight.Normal),
     )
 }
 
@@ -192,7 +203,10 @@ internal val ivoryColors = lightColorScheme(
     androidx.compose.runtime.CompositionLocalProvider(LocalIvory provides ivory) {
         MaterialTheme(
             colorScheme = if (ivory) ivoryColors else remember(dark, accent) { appColorScheme(dark, accent) },
-            typography = if (ivory) ivoryTypography else LumaTypography,
+            typography = if (ivory) {
+                val resources = LocalResources.current
+                remember(resources) { ivoryTypography(resources) }
+            } else LumaTypography,
             shapes = aurioMaterialShapes,
             content = content,
         )

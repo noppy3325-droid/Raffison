@@ -221,8 +221,8 @@ internal fun PlayerScreen(
                                     QueuePanel(vm, playback, Modifier.fillMaxSize())
                                 }
                                 else -> if (ivory) {
-                                    Box(modifier.then(controlsMotion).playerSheetDrag(sheet, opening = false)) {
-                                        IvoryDeck(vm, playback, artworkScene, title, settled && !menu, standby = false)
+                                    Box(modifier.playerSheetDrag(sheet, opening = false)) {
+                                        IvoryDeck(vm, playback, artworkScene, title, settled && !menu, standby = false, sheet = sheet)
                                     }
                                 } else Box(modifier.playerSheetDrag(sheet, opening = false))
                             }

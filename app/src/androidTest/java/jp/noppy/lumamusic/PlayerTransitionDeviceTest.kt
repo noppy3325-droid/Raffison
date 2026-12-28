@@ -48,11 +48,16 @@ import jp.noppy.lumamusic.ui.PlayerSheet
 import jp.noppy.lumamusic.ui.PlayerSheetState
 import jp.noppy.lumamusic.ui.StandbyController
 import jp.noppy.lumamusic.ui.rememberPlayerSheetState
+import jp.noppy.lumamusic.ui.rememberPlayerArtwork
+import jp.noppy.lumamusic.ui.ivoryColors
+import jp.noppy.lumamusic.ui.playerDockTransition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class PlayerTransitionDeviceTest {
@@ -64,16 +69,22 @@ class PlayerTransitionDeviceTest {
 
     @Test fun capturesDarkCompactDock() = capture(compact = true, theme = "dark")
 
+    @Test fun ivoryRecordGrowsFromMiniPlayer() = capture(compact = false, theme = "ivory")
+
+    @Test fun ivoryRecordGrowsFromCompactMiniPlayer() = capture(compact = true, theme = "ivory")
+
     private fun capture(compact: Boolean, theme: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val cover = File.createTempFile("transition-artwork", ".png", context.cacheDir)
         val directory = File(context.getExternalFilesDir(null), "v194-player-frames").apply { mkdirs() }
         val mode = if (compact) "compact" else "normal"
+        val ivory = theme == "ivory"
         fun main(action: () -> Unit) = instrumentation.runOnMainSync(action)
         val activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) as AurioActivity
         var measuredSheet: PlayerSheetState? = null
+        var artworkReady = false
         var standby: StandbyController? = null
         try {
             val fixture = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
@@ -98,12 +109,15 @@ class PlayerTransitionDeviceTest {
                     val motion = remember(scope) { MiniPlayerMotion(scope) }
                     val playbackFraction = remember { mutableStateOf<Float?>(.3f) }
                     SideEffect { measuredSheet = player }
-                    LumaTheme(theme) {
+                    LumaTheme(theme, ivory = ivory) {
+                        val scene = rememberPlayerArtwork(playback.artwork)
+                        SideEffect { artworkReady = scene?.hero != null }
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                             LiquidBackdropHost(Modifier.fillMaxSize(), content = {}, overlay = {
                                 PlaybackDock(pager, compact, swipeEnabled = true, selectTab = {},
                                     onExpandNavigation = {},
                                     modifier = Modifier.align(Alignment.BottomCenter)
+                                        .playerDockTransition(player, ivory)
                                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                                         .padding(horizontal = LumaDock.HorizontalMargin, vertical = LumaDock.BottomMargin),
                                     miniPlayer = { modifier, presentation ->
@@ -112,11 +126,11 @@ class PlayerTransitionDeviceTest {
                                             modifier.onGloballyPositioned { player.miniBounds = it.boundsInRoot() }
                                                 .graphicsLayer { alpha = if (player.progress == 0f) 1f else 0f },
                                             Modifier, player::open, {}, { false }, { false }, presentation) { idle ->
-                                            MiniPlayerTracks(playback, motion, true, presentation, idle, playbackFraction) { player.miniArtworkBounds = it }
+                                            MiniPlayerTracks(playback, motion, true, presentation, idle, playbackFraction, scene) { player.miniArtworkBounds = it }
                                         }
                                     })
                             })
-                            PlayerSheet(player, viewModel, playback, null, false, standbyController, {}, {},
+                            PlayerSheet(player, viewModel, playback, null, false, standbyController, {}, {}, scene,
                                 Modifier.matchParentSize(), showVolumeBar = !compact)
                         }
                     }
@@ -139,15 +153,26 @@ class PlayerTransitionDeviceTest {
                     sheet.miniPresentation.compact == (if (compact) 1f else 0f)
             }
             val sheet = checkNotNull(measuredSheet)
+            if (ivory) await("Fixture cover must finish loading before opening the player") { artworkReady }
             var travel = 0f
             main { travel = checkNotNull(sheet.miniInHost()).top }
-            val pageColor = (if (theme == "dark") LumaColors.Dark else LumaColors.Light).toArgb()
+            val pageColor = (if (ivory) ivoryColors.background else if (theme == "dark") LumaColors.Dark else LumaColors.Light).toArgb()
+            var lastCoverArea = 0
             fun backgroundPixel(bitmap: Bitmap) = bitmap.getPixel(bitmap.width / 8, bitmap.height / 4)
             fun frame(direction: String, index: Int) {
                 val fraction = index / 4f
                 main { assertEquals(fraction, sheet.progress, .001f) }
                 instrumentation.waitForIdleSync()
-                SystemClock.sleep(80)
+                // The main queue can be idle while the compositor still shows the previous step.
+                val committed = CountDownLatch(1)
+                main {
+                    val view = activity.window.decorView
+                    if (view.isHardwareAccelerated) {
+                        view.viewTreeObserver.registerFrameCommitCallback { view.postOnAnimation { committed.countDown() } }
+                        view.postInvalidateOnAnimation()
+                    } else view.postOnAnimation { view.postOnAnimation { committed.countDown() } }
+                }
+                assertTrue("Frame did not reach the display", committed.await(5, TimeUnit.SECONDS))
                 var screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                 if (direction == "open" && index == 0) {
                     // Composition coordinates can be ready before the activity's launch surface disappears.
@@ -159,10 +184,28 @@ class PlayerTransitionDeviceTest {
                     }
                 }
                 try {
-                    // The upper quarter lies outside the growing artwork at this progress.
-                    if (index <= 1) assertEquals("The page stays visible around the transition surface", pageColor, backgroundPixel(screenshot))
                     File(directory, "$theme-$mode-$direction-${index * 25}.png").outputStream().use {
                         assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                    // The upper quarter lies outside the growing artwork at this progress.
+                    if (index <= 1) assertEquals("The page stays visible around the transition surface", pageColor, backgroundPixel(screenshot))
+                    if (ivory) {
+                        // Only the fixture cover has this saturation on the otherwise neutral page.
+                        var area = 0
+                        val row = IntArray(screenshot.width)
+                        for (y in 0 until screenshot.height step 3) {
+                            screenshot.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                            for (x in row.indices step 3) {
+                                val pixel = row[x]
+                                if (android.graphics.Color.red(pixel) - android.graphics.Color.green(pixel) > 25) area++
+                            }
+                        }
+                        assertTrue("Cover disappeared at $direction $fraction", area > 10)
+                        if (direction == "open" || index < 4) {
+                            assertTrue("Unexpected cover size at $direction $fraction ($lastCoverArea -> $area)",
+                                if (direction == "open") area > lastCoverArea else area < lastCoverArea)
+                        }
+                        lastCoverArea = area
                     }
                 } finally {
                     screenshot.recycle()

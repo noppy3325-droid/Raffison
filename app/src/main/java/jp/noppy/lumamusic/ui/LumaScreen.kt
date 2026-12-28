@@ -225,6 +225,9 @@ import kotlin.math.roundToInt
                             sleepTimer = { showSleepTimer = true })
                     }
                     else -> {
+                        val scene = if (playback.mediaId != null) {
+                            rememberPlayerArtwork(selected?.artwork ?: playback.artwork ?: selected?.artworkThumbnail)
+                        } else null
                         val bottomContentPadding = with(LocalDensity.current) { dockHeightPx.toDp() } + LumaDock.ListClearance
                         val backgroundSemantics = if (playerVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
                         val shuffleAnchor = libraryShuffle.anchor.takeIf {
@@ -269,7 +272,7 @@ import kotlin.math.roundToInt
                                 .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
                             val miniPlayer: (@Composable (Modifier, MiniPlayerPresentation) -> Unit)? =
                                 if (hasMiniPlayer) ({ dockModifier, presentation ->
-                                    MiniPlayerRoute(vm, playback, selected, sheet, dockModifier, presentation)
+                                    MiniPlayerRoute(vm, playback, selected, sheet, dockModifier, presentation, scene)
                                 }) else null
                             PlaybackDock(
                                 pager, dockScroll.compact, canSwipeTabs, ::selectTab,
@@ -277,6 +280,7 @@ import kotlin.math.roundToInt
                                     // Measure the complete dock, including its remaining bottom inset.
                                     // The common parent has already consumed the keyboard inset.
                                     .onSizeChanged { dockHeightPx = it.height }
+                                    .playerDockTransition(sheet, prefs.ivory)
                                     .windowInsetsPadding(dockInsets)
                                     .padding(
                                         start = LumaDock.HorizontalMargin,
@@ -307,7 +311,7 @@ import kotlin.math.roundToInt
                             tabState.SaveableStateProvider("player-overlay") {
                                 PlayerSheet(
                                     sheet, vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite },
-                                    standby, { showOutput = true }, openSound, Modifier.matchParentSize(),
+                                    standby, { showOutput = true }, openSound, scene, Modifier.matchParentSize(),
                                     onSleepTimer = { showSleepTimer = true },
                                     showVolumeBar = prefs.showPlayerVolumeBar,
                                 )
@@ -368,6 +372,7 @@ import kotlin.math.roundToInt
     sheet: PlayerSheetState,
     modifier: Modifier,
     presentation: MiniPlayerPresentation,
+    scene: PlayerArtworkScene?,
 ) {
     val playbackState = vm.playback.state.collectAsStateWithLifecycle()
     val currentTrack = track?.takeIf { it.uri == playback.mediaId }
@@ -406,7 +411,7 @@ import kotlin.math.roundToInt
         previous = { vm.playback.previousItem() },
         presentation = presentation,
     ) { idle ->
-        MiniPlayerTracks(display, motion, reduced, presentation, idle && !sheet.active, progress) { sheet.miniArtworkBounds = it }
+        MiniPlayerTracks(display, motion, reduced, presentation, idle && !sheet.active, progress, scene) { sheet.miniArtworkBounds = it }
     }
 }
 

@@ -103,26 +103,28 @@ private val artworkAmbientCache = LruCache<String, ArtworkAmbient>(64)
 @Composable
 internal fun rememberPlayerArtwork(artwork: String?): PlayerArtworkScene? {
     val context = LocalContext.current
-    var ready by remember(artwork) {
+    val ivory = LocalIvory.current
+    var ready by remember(artwork, ivory) {
         mutableStateOf(if (artwork == null) PlayerArtworkScene.Default else null)
     }
-    LaunchedEffect(context, artwork) {
+    LaunchedEffect(context, artwork, ivory) {
         if (artwork == null) return@LaunchedEffect
         coroutineScope {
             val loader = context.imageLoader
             val scene = withContext(Dispatchers.IO) {
                 try {
                     coroutineScope {
-                        val ambient = async { loadArtworkAmbient(context, loader, artwork) }
+                        // Ivory uses a solid background. Its shared cover can appear as soon as it decodes.
+                        val ambient = if (ivory) null else async { loadArtworkAmbient(context, loader, artwork) }
                         val request = ImageRequest.Builder(context).data(artwork).size(1080, 1080).build()
                         val foreground = loader.execute(request) as? SuccessResult
                         if (foreground == null) {
-                            ambient.cancel()
+                            ambient?.cancel()
                             PlayerArtworkScene.Default
                         } else {
                             PlayerArtworkScene(
                                 foreground.image.asPainter(context),
-                                ambient.await() ?: ArtworkAmbient.Default,
+                                ambient?.await() ?: ArtworkAmbient.Default,
                             )
                         }
                     }

@@ -24,14 +24,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.playback.PlaybackUi
@@ -56,18 +61,50 @@ internal fun Modifier.ivoryGrooves() = drawWithCache {
     }
 }
 
+internal const val IvoryDiscRatio = .82f
+internal const val IvoryMiniLabelRatio = .68f
+internal const val IvoryFullLabelRatio = .85f
+private val MiniRingGap = 3.dp
+
 @Composable
-internal fun IvoryMiniDisc(uri: String?, title: String, modifier: Modifier, progress: State<Float?>) {
+internal fun IvoryMiniDisc(uri: String?, title: String, modifier: Modifier, progress: State<Float?>, cover: Painter?) {
     Box(modifier.drawBehind {
         progress.value?.let {
             val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(ivoryColors.outlineVariant, style = stroke)
             drawArc(ivoryColors.onSurface, -90f, it.coerceIn(0f, 1f) * 360, false, style = stroke)
         }
-    }.padding(3.dp).ivoryGrooves(), contentAlignment = Alignment.Center) {
-        Artwork(uri, title, Modifier.fillMaxSize(.68f).clip(CircleShape), 0)
+    }.padding(MiniRingGap).ivoryGrooves(), contentAlignment = Alignment.Center) {
+        val label = Modifier.fillMaxSize(IvoryMiniLabelRatio).clip(CircleShape)
+        if (cover != null) Image(cover, stringResource(R.string.track_artwork_description, title), label, contentScale = ContentScale.Crop)
+        else Artwork(uri, title, label, 0)
     }
 }
+
+// The dock and the deck have different parents. Measure both before transforming the
+// deck so a drag, including a reversal, always has one unambiguous position and scale.
+@Composable
+private fun Modifier.fromMiniDisc(sheet: PlayerSheetState?): Modifier {
+    if (sheet == null) return this
+    var destination by remember { mutableStateOf<Offset?>(null) }
+    return onGloballyPositioned {
+        destination = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
+    }.graphicsLayer {
+        val mini = sheet.miniArtworkBounds ?: return@graphicsLayer
+        val end = destination ?: return@graphicsLayer
+        if (mini.isEmpty || size.minDimension <= 0f) return@graphicsLayer
+        val start = (mini.minDimension - 2 * MiniRingGap.roundToPx()).coerceAtLeast(1f)
+        val progress = sheet.progress
+        val offset = (mini.center - end) * (1f - progress)
+        translationX = offset.x
+        translationY = offset.y
+        scaleX = lerp(start / (size.minDimension * IvoryDiscRatio), 1f, progress)
+        scaleY = scaleX
+    }
+}
+
+internal fun Modifier.ivoryDeckDetails(sheet: PlayerSheetState?): Modifier =
+    if (sheet == null) this else graphicsLayer { alpha = playerReveal(sheet.progress, .62f, .96f) }
 
 private const val ArcStart = 172f
 private const val ArcLength = 164f
@@ -80,6 +117,7 @@ internal fun ivorySeekFraction(x: Float, y: Float): Float =
 internal fun IvoryDeck(
     vm: LumaViewModel, playback: PlaybackUi, scene: PlayerArtworkScene?,
     title: String, visible: Boolean, standby: Boolean,
+    sheet: PlayerSheetState? = null,
 ) {
     var square by rememberSaveable { mutableStateOf(false) }
     val live by vm.playback.state.collectAsStateWithLifecycle()
@@ -122,7 +160,7 @@ internal fun IvoryDeck(
                 } finally { preview = null }
             }
         }
-        Box(Modifier.size(side).then(touch), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(side).fromMiniDisc(sheet).then(touch), contentAlignment = Alignment.Center) {
             if (square && !standby) {
                 val cover = Modifier.fillMaxSize(.68f).clip(RoundedCornerShape(15))
                     .clickable(enabled = visible, onClickLabel = stringResource(R.string.ivory_disc)) { square = false }
@@ -134,10 +172,11 @@ internal fun IvoryDeck(
                     toggle = { if (standby) vm.playback.toggle() else square = true },
                     onSkip = { if (it) vm.playback.next(playback) else vm.playback.previousItem(playback) },
                     coverToggle = !standby,
+                    sheet = sheet,
                 )
             }
             val ink = MaterialTheme.colorScheme.onSurface
-            Canvas(Modifier.matchParentSize()) {
+            Canvas(Modifier.matchParentSize().ivoryDeckDetails(sheet)) {
                 val radius = size.width * .46f
                 val origin = center - Offset(radius, radius)
                 val bounds = Size(radius * 2, radius * 2)
@@ -151,7 +190,7 @@ internal fun IvoryDeck(
                     drawCircle(ink, (if (preview == null) 5 else 7).dp.toPx(), point)
                 }
             }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp)
+            Row(Modifier.align(Alignment.BottomCenter).ivoryDeckDetails(sheet).fillMaxWidth().padding(horizontal = 6.dp)
                 .heightIn(min = 48.dp).clearAndSetSemantics {
                     contentDescription = label
                     val end = duration.toFloat().coerceAtLeast(1f)

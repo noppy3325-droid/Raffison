@@ -228,6 +228,7 @@ internal fun PlayerSheet(
     standby: StandbyController,
     output: () -> Unit,
     sound: () -> Unit,
+    artworkScene: PlayerArtworkScene?,
     modifier: Modifier = Modifier,
     onSleepTimer: (() -> Unit)? = null,
     showVolumeBar: Boolean = true,
@@ -236,11 +237,10 @@ internal fun PlayerSheet(
     SideEffect { sheet.reducedMotion = reducedMotion }
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
-    val artwork = track?.artwork ?: playback.artwork ?: track?.artworkThumbnail
     val dockColors = dockMatteColors()
     val miniSurface = dockColors.surface
     val miniText = dockColors.foreground
-    val artworkScene = rememberPlayerArtwork(artwork)
+    val ivory = LocalIvory.current
     var panel by rememberSaveable { mutableStateOf("player") }
     val mounted by remember(sheet) { derivedStateOf { sheet.active } }
     val expanded by remember(sheet) { derivedStateOf { sheet.expanded } }
@@ -261,7 +261,7 @@ internal fun PlayerSheet(
                     val mini = sheet.miniInHost() ?: Rect(0f, height * .85f, width, height)
                     val top = lerp(mini.top, 0f, sheet.progress)
                     Rect(mini.left, top, mini.right, top + mini.height)
-                }.graphicsLayer { alpha = 1f - playerReveal(sheet.progress, 0f, .28f) }
+                }.graphicsLayer { alpha = 1f - playerReveal(sheet.progress, 0f, if (ivory) .12f else .28f) }
                     .clearAndSetSemantics {},
                 tracks = {
                     MiniTrackContents(Modifier.matchParentSize(), presentation, artwork = {}) {
@@ -304,6 +304,9 @@ internal fun playerReveal(progress: Float, start: Float, end: Float): Float {
     val fraction = ((progress - start) / (end - start)).coerceIn(0f, 1f)
     return fraction * fraction * (3f - 2f * fraction)
 }
+
+internal fun Modifier.playerDockTransition(sheet: PlayerSheetState, ivory: Boolean): Modifier =
+    if (ivory) graphicsLayer { alpha = 1f - playerReveal(sheet.progress, 0f, .14f) } else this
 
 /** A small dynamic layout for the artwork crop; other controls animate in their layers. */
 internal fun Modifier.morphBounds(bounds: androidx.compose.ui.unit.Density.(Float, Float) -> Rect): Modifier =

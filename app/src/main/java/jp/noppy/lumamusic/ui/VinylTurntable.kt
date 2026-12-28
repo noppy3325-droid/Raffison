@@ -83,6 +83,7 @@ internal fun VinylTurntable(
     toggle: () -> Unit,
     onSkip: (forward: Boolean) -> Unit,
     coverToggle: Boolean = false,
+    sheet: PlayerSheetState? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -145,7 +146,7 @@ internal fun VinylTurntable(
         Box(Modifier.size(side).clipToBounds()) {
             val ivory = LocalIvory.current
             if (!ivory) TurntableBase(Modifier.matchParentSize())
-            val discBounds = if (ivory) Modifier.offset(x = side * .09f, y = side * .09f).size(side * .82f)
+            val discBounds = if (ivory) Modifier.align(Alignment.Center).size(side * IvoryDiscRatio)
                 else Modifier.offset(x = side * .05f, y = side * .11f).size(side * .80f)
             if (departure != null) {
                 VinylDisc(
@@ -182,8 +183,8 @@ internal fun VinylTurntable(
                     onClick = toggle,
                 )
             } else Modifier
-            VinylDisc(exchange.current.content, discBounds.then(arrival).clip(CircleShape).then(control))
-            Tonearm(Modifier.matchParentSize()) { stylus.value }
+            VinylDisc(exchange.current.content, discBounds.then(arrival).clip(CircleShape).then(control), sheet)
+            Tonearm(Modifier.matchParentSize().ivoryDeckDetails(sheet)) { stylus.value }
         }
     }
 }
@@ -225,11 +226,15 @@ private fun Modifier.vinylDiscSwipe(
 }
 
 @Composable
-private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
+private fun VinylDisc(print: VinylPrint, modifier: Modifier, sheet: PlayerSheetState? = null) {
     val ivory = LocalIvory.current
     Box(if (ivory) modifier.ivoryGrooves() else modifier, contentAlignment = Alignment.Center) {
-        Box((if (ivory) Modifier.fillMaxSize(.85f) else Modifier.matchParentSize()).graphicsLayer {
-            rotationZ = print.rotation.angle
+        Box((if (ivory) Modifier.fillMaxSize(IvoryFullLabelRatio) else Modifier.matchParentSize()).graphicsLayer {
+            val reveal = sheet?.let { playerReveal(it.progress, 0f, .88f) } ?: 1f
+            scaleX = androidx.compose.ui.util.lerp(IvoryMiniLabelRatio / IvoryFullLabelRatio, 1f, reveal)
+            scaleY = scaleX
+            val angle = print.rotation.angle
+            rotationZ = if (sheet == null) angle else (if (angle > 180f) angle - 360f else angle) * reveal
             clip = true
             shape = CircleShape
         }) {
@@ -240,7 +245,7 @@ private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
             } else {
                 Artwork(null, print.title, surface, radius = 0)
             }
-            Box(Modifier.matchParentSize().drawWithCache {
+            Box(Modifier.matchParentSize().ivoryDeckDetails(sheet).drawWithCache {
                 val radius = size.minDimension / 2f
                 val grooves = (1..30).map { radius * (.24f + it * .022f) }
                 val light = Color.White.copy(alpha = .065f)
@@ -259,7 +264,7 @@ private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
                 }
             })
         }
-        Box(Modifier.matchParentSize().drawWithCache {
+        Box(Modifier.matchParentSize().ivoryDeckDetails(sheet).drawWithCache {
             val radius = size.minDimension / 2f
             val highlight = Brush.linearGradient(
                 .16f to Color.Transparent,
